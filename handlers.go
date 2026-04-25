@@ -8,13 +8,21 @@ import (
 )
 
 type Handler struct {
-	Logger *slog.Logger
+	logger  *slog.Logger
+	service SVCInterface
 }
 
-func NewHandler(logger *slog.Logger) *Handler {
-	return &Handler{
-		Logger: logger,
+func NewHandler(logger *slog.Logger) (*Handler, error) {
+	svc, err := NewService(logger)
+
+	if err != nil {
+		return nil, fmt.Errorf("error instantiating service: %v", err)
 	}
+
+	return &Handler{
+		logger:  logger,
+		service: svc,
+	}, nil
 }
 
 func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
@@ -23,8 +31,17 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if err := h.service.Health(r.Context()); err != nil {
+		h.logger.Error("error calling health endpoint", "error", err)
+
+		if err := writeResponse(w, http.StatusInternalServerError, "Service it not healthy"); err != nil {
+			h.logger.Error(err.Error())
+		}
+		return
+	}
+
 	if err := writeResponse(w, http.StatusOK, "ok"); err != nil {
-		h.Logger.Error(err.Error())
+		h.logger.Error(err.Error())
 	}
 }
 

@@ -8,7 +8,11 @@ import (
 func main() {
 	logger := NewLogger()
 
-	handler := NewHandler(logger)
+	handler, err := NewHandler(logger)
+	if err != nil {
+		logger.Error("error instantiating handler: %v", err)
+		panic("error instantiating handler")
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", handler.health)
