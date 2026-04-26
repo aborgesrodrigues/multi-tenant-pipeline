@@ -46,6 +46,11 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 		return nil
 	}
 
+	// set schema version if not passed
+	if event.SchemaVersion == "" {
+		event.SchemaVersion = v1SchemaType
+	}
+
 	if err := s.db.AddEvent(ctx, event); err != nil {
 		return fmt.Errorf("error in svc.AddEvent: %v", err)
 	}

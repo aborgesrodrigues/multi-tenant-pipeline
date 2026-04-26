@@ -6,6 +6,7 @@ import (
 	"github.com/google/uuid"
 )
 
+type SchemaVersionType string
 type EventType string
 
 const (
@@ -13,6 +14,11 @@ const (
 	productClickEventType = EventType("product_click")
 	addToCartEventType    = EventType("add_to_cart")
 	purchaseEventType     = EventType("purchase")
+)
+
+const (
+	v1SchemaType = SchemaVersionType("v1")
+	v2SchemaType = SchemaVersionType("v2")
 )
 
 type Event struct {
@@ -24,6 +30,6 @@ type Event struct {
 	Properties string    `json:"properties"`
 	OccurredAt time.Time `json:"occurred_at"`
 	// v2 fields
-	SchemaVersion string  `json:"schema_version"`
-	DeviceID      *string `json:"device_id,omitempty"`
+	SchemaVersion SchemaVersionType `json:"schema_version"`
+	DeviceID      *string           `json:"device_id,omitempty"`
 }
