@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 )
 
@@ -30,9 +34,31 @@ func main() {
 		IdleTimeout:  15 * time.Second, // TODO: needs to be changed?
 	}
 
-	logger.Info("starting server")
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Error("could not start the server, error: %w", err)
-		panic("could not start the server")
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
+
+	go func() {
+		logger.Info("starting server")
+		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Error("could not start the server, error: %w", err)
+			panic("could not start the server")
+		}
+	}()
+
+	// block until receice the SIGTERM signal
+	<-stop
+	logger.Info("shutdown signal received")
+	logger.Info("initiating graceful shutdown")
+
+	// max timeout
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	// Graceful shutdown
+	if err := server.Shutdown(ctx); err != nil {
+		logger.Info("graceful shutdown failed: %v", err)
+		if err := server.Close(); err != nil {
+			logger.Info("forced close failed: %v", err)
+		}
 	}
 }

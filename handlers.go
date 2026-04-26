@@ -134,3 +134,10 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 		h.logger.Error(err.Error())
 	}
 }
+
+func (h *Handler) shutdown() {
+	h.logger.Info("shutting down services")
+	if err := h.service.Shutdown(); err != nil {
+		h.logger.Error("Errof shutting down services")
+	}
+}

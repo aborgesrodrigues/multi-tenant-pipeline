@@ -21,6 +21,7 @@ type DBInterface interface {
 	Health(ctx context.Context) error
 	HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, error)
 	AddEvent(ctx context.Context, event *Event) error
+	Close() error
 }
 
 func NewDB(logger *slog.Logger) (*DB, error) {
@@ -90,4 +91,8 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	}
 
 	return nil
+}
+
+func (d *DB) Close() error {
+	return d.db.Close()
 }
