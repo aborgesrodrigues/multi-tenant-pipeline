@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type Service struct {
@@ -51,11 +53,26 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 		event.SchemaVersion = v1SchemaType
 	}
 
-	if err := s.db.AddEvent(ctx, event); err != nil {
-		return fmt.Errorf("error in svc.AddEvent: %v", err)
-	}
+	// save event
+	var g errgroup.Group
+
+	g.Go(func() error {
+		if err := s.db.AddEvent(ctx, event); err != nil {
+			return fmt.Errorf("error in svc.AddEvent: %v", err)
+		}
+
+		return nil
+	})
 
 	// TODO: add saving NDJSON files
+	g.Go(func() error {
+		return nil
+	})
+
+	// wait for goroutines to finish
+	if err := g.Wait(); err != nil {
+		return fmt.Errorf("Error saving events %w", err)
+	}
 
 	return nil
 }
