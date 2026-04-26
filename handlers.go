@@ -20,7 +20,7 @@ func NewHandler(logger *slog.Logger) (*Handler, error) {
 	svc, err := NewService(logger)
 
 	if err != nil {
-		return nil, fmt.Errorf("error instantiating service: %v", err)
+		return nil, fmt.Errorf("error instantiating service: %w", err)
 	}
 
 	return &Handler{
@@ -50,29 +50,31 @@ func writeResponse(w http.ResponseWriter, status int, message any) error {
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(message); err != nil {
-		return fmt.Errorf("error writing response %v", err)
+		return fmt.Errorf("error writing response %w", err)
 	}
 
 	return nil
 }
 
 func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
+	correlationID := r.Context().Value(correlationIDKey)
+
 	event := &Event{}
 	if err := json.NewDecoder(r.Body).Decode(event); err != nil {
-		h.logger.Error("Unable to decode request body in handler.addEvent", "error", err)
+		h.logger.Error("Unable to decode request body in handler.addEvent", correlationIDKey, correlationID, "error", err)
 		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
 		return
 	}
 
 	// check event type value
 	if err := validateEvent(event); err != nil {
-		h.logger.Error("Invalid event_type value", "error", err)
+		h.logger.Error("Invalid event_type value", correlationIDKey, correlationID, "error", err)
 		writeResponse(w, http.StatusBadRequest, fmt.Sprintf("Invalid event_type value: %s", event.EventType))
 		return
 	}
 
 	if err := h.service.AddEvent(r.Context(), event); err != nil {
-		h.logger.Error("Error in handler.addEvent", "error", err)
+		h.logger.Error("Error in handler.addEvent", correlationIDKey, correlationID, "error", err)
 
 		if err := writeResponse(w, http.StatusInternalServerError, "error adding event"); err != nil {
 			h.logger.Error(err.Error())
@@ -96,9 +98,11 @@ func validateEvent(event *Event) error {
 }
 
 func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
+	correlationID := r.Context().Value(correlationIDKey)
+
 	eventsBatch := &EventsBatch{}
 	if err := json.NewDecoder(r.Body).Decode(eventsBatch); err != nil {
-		h.logger.Error("Unable to decode request body in handler.addEventBatch", "error", err)
+		h.logger.Error("Unable to decode request body in handler.addEventBatch", correlationIDKey, correlationID, "error", err)
 		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
 		return
 	}

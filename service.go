@@ -22,7 +22,7 @@ func NewService(logger *slog.Logger) (*Service, error) {
 	db, err := NewDB(logger)
 
 	if err != nil {
-		return nil, fmt.Errorf("error instantiating DB: %v", err)
+		return nil, fmt.Errorf("error instantiating DB: %w", err)
 	}
 
 	return &Service{
@@ -36,15 +36,17 @@ func (s *Service) Health(ctx context.Context) error {
 }
 
 func (s *Service) AddEvent(ctx context.Context, event *Event) error {
+	correlationID := ctx.Value(correlationIDKey)
+
 	// search for same event_id for the last 24h
 	hasEventLast24h, err := s.db.HasEventLast24h(ctx, event.EventID)
 	if err != nil {
-		return fmt.Errorf("error checking event_id in the last 24 hours: %v", err)
+		return fmt.Errorf("error checking event_id in the last 24 hours: %w", err)
 	}
 
 	if *hasEventLast24h {
 		// TODO add metric
-		s.logger.WarnContext(ctx, "Duplicated event_id", "event_id", event.EventID)
+		s.logger.WarnContext(ctx, "Duplicated event_id", correlationIDKey, correlationID, "event_id", event.EventID)
 		return nil
 	}
 
@@ -58,7 +60,7 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 
 	g.Go(func() error {
 		if err := s.db.AddEvent(ctx, event); err != nil {
-			return fmt.Errorf("error in svc.AddEvent: %v", err)
+			return fmt.Errorf("error calling db.AddEvent: %w", err)
 		}
 
 		return nil
