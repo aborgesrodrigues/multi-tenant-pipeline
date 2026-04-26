@@ -13,3 +13,7 @@ support:
 .PHONY: build
 build:
 	docker build -t multi-tenant-pipeline -f Dockerfile .
+
+.PHONY: test
+test:
+	go test -v ./...
