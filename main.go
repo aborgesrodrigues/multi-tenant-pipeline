@@ -17,7 +17,7 @@ func main() {
 
 	handler, err := NewHandler(logger)
 	if err != nil {
-		logger.Error("error instantiating handler: %w", err)
+		logger.Error("error instantiating handler", "error", err)
 		panic("error instantiating handler")
 	}
 
@@ -45,7 +45,7 @@ func main() {
 	go func() {
 		logger.Info("starting server")
 		if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			logger.Error("could not start the server, error: %w", err)
+			logger.Error("could not start the server, error", "error", err)
 			panic("could not start the server")
 		}
 	}()
@@ -63,9 +63,9 @@ func main() {
 
 	// Graceful shutdown
 	if err := server.Shutdown(ctx); err != nil {
-		logger.Info("graceful shutdown failed: %v", err)
+		logger.Info("graceful shutdown failed", "error", err)
 		if err := server.Close(); err != nil {
-			logger.Info("forced close failed: %v", err)
+			logger.Info("forced close failed", "error", err)
 		}
 	}
 }
