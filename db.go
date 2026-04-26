@@ -35,7 +35,7 @@ func NewDB(logger *slog.Logger) (*DB, error) {
 	)
 	db, err := sql.Open("postgres", connString)
 	if err != nil {
-		return nil, fmt.Errorf("error connecting to database: %v", err)
+		return nil, fmt.Errorf("error connecting to database: %w", err)
 	}
 
 	return &DB{
@@ -69,7 +69,7 @@ func (d *DB) HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, err
 	).Scan(&exists)
 
 	if err != nil {
-		return nil, fmt.Errorf("error in DB.GetEventLast24h: %v", err)
+		return nil, fmt.Errorf("error when checking for event in DB.GetEventLast24h query: %w", err)
 	}
 
 	return &exists, nil
@@ -86,7 +86,7 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	)
 
 	if err != nil {
-		return fmt.Errorf("error in DB.AddEvent: %v", err)
+		return fmt.Errorf("error executing DB.AddEvent insert query: %w", err)
 	}
 
 	return nil
