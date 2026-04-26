@@ -26,11 +26,6 @@ func NewHandler(logger *slog.Logger) (*Handler, error) {
 }
 
 func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	if err := h.service.Health(r.Context()); err != nil {
 		h.logger.Error("error calling health endpoint", "error", err)
 
@@ -54,4 +49,35 @@ func writeResponse(w http.ResponseWriter, status int, message any) error {
 	}
 
 	return nil
+}
+
+func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
+	event := &Event{}
+	if err := json.NewDecoder(r.Body).Decode(event); err != nil {
+		h.logger.Error("Unable to decode request body in handler.addEvent", "error", err)
+		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
+		return
+	}
+
+	// check event type value
+	if event.EventType != pageViewEventType && event.EventType != productClickEventType &&
+		event.EventType != addToCartEventType && event.EventType != purchaseEventType {
+
+		h.logger.Error("Invalid event_type value")
+		writeResponse(w, http.StatusBadRequest, "Invalid event_type value")
+		return
+	}
+
+	if err := h.service.AddEvent(r.Context(), event); err != nil {
+		h.logger.Error("Error in handler.addEvent", "error", err)
+
+		if err := writeResponse(w, http.StatusInternalServerError, "error adding event"); err != nil {
+			h.logger.Error(err.Error())
+		}
+		return
+	}
+
+	if err := writeResponse(w, http.StatusOK, "ok"); err != nil {
+		h.logger.Error(err.Error())
+	}
 }

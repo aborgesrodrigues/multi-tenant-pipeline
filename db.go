@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/google/uuid"
 	_ "github.com/lib/pq"
 )
 
@@ -18,6 +19,8 @@ type DB struct {
 
 type DBInterface interface {
 	Health(ctx context.Context) error
+	HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, error)
+	AddEvent(ctx context.Context, event *Event) error
 }
 
 func NewDB(logger *slog.Logger) (*DB, error) {
@@ -42,11 +45,48 @@ func NewDB(logger *slog.Logger) (*DB, error) {
 }
 
 func (d *DB) Health(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-
 	if err := d.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("database ping failed: %w", err)
+	}
+
+	return nil
+}
+
+func (d *DB) HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, error) {
+	twentyFourHoursAgo := time.Now().Add(-24 * time.Hour)
+
+	var exists bool
+	err := d.db.QueryRowContext(
+		ctx,
+		`	
+			SELECT EXISTS(
+				SELECT 1
+				FROM public.event
+				WHERE event_id = $1
+					AND ocurred_at > $2	
+			)`,
+		eventID, twentyFourHoursAgo,
+	).Scan(&exists)
+
+	if err != nil {
+		return nil, fmt.Errorf("error in DB.GetEventLast24h: %v", err)
+	}
+
+	return &exists, nil
+}
+
+func (d *DB) AddEvent(ctx context.Context, event *Event) error {
+	_, err := d.db.ExecContext(
+		ctx,
+		`	
+			INSERT INTO public.event(event_id, tenant_id, user_id, session_id, event_type, properties, ocurred_at, schema_version, device_id)
+        	VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		`,
+		event.EventID, event.TenantID, event.UserID, event.SessionID, event.EventType, event.Properties, event.OccurredAt, event.SchemaVersion, event.DeviceID,
+	)
+
+	if err != nil {
+		return fmt.Errorf("error in DB.AddEvent: %v", err)
 	}
 
 	return nil

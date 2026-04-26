@@ -13,6 +13,7 @@ type Service struct {
 
 type SVCInterface interface {
 	Health(ctx context.Context) error
+	AddEvent(ctx context.Context, event *Event) error
 }
 
 func NewService(logger *slog.Logger) (*Service, error) {
@@ -30,4 +31,26 @@ func NewService(logger *slog.Logger) (*Service, error) {
 
 func (s *Service) Health(ctx context.Context) error {
 	return s.db.Health(ctx)
+}
+
+func (s *Service) AddEvent(ctx context.Context, event *Event) error {
+	// search for same event_id for the last 24h
+	hasEventLast24h, err := s.db.HasEventLast24h(ctx, event.EventID)
+	if err != nil {
+		return fmt.Errorf("error checking event_id in the last 24 hours: %v", err)
+	}
+
+	if *hasEventLast24h {
+		// TODO add metric
+		s.logger.WarnContext(ctx, "Duplicated event_id", "event_id", event.EventID)
+		return nil
+	}
+
+	if err := s.db.AddEvent(ctx, event); err != nil {
+		return fmt.Errorf("error in svc.AddEvent: %v", err)
+	}
+
+	// TODO: add saving NDJSON files
+
+	return nil
 }
