@@ -7,9 +7,12 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
+	RegisterMetrics()
 	logger := NewLogger()
 
 	handler, err := NewHandler(logger)
@@ -18,13 +21,15 @@ func main() {
 		panic("error instantiating handler")
 	}
 
+	// add routes
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", handler.health)
 	mux.HandleFunc("POST /v1/events", handler.addEvent)
 	mux.HandleFunc("POST /v1/events/batch", handler.addEventBatch)
-	// mux.Handle("/metrics", promhttp.Handler())
+	mux.Handle("/metrics", promhttp.Handler())
 
-	middlewareMux := correlationMiddleware(mux)
+	// set middlewares
+	middlewareMux := durationMetricMiddleware(correlationMiddleware(mux))
 
 	server := &http.Server{
 		Addr:         ":8080",
@@ -53,6 +58,8 @@ func main() {
 	// max timeout
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
+	handler.shutdown()
 
 	// Graceful shutdown
 	if err := server.Shutdown(ctx); err != nil {

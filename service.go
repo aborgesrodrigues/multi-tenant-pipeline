@@ -46,7 +46,9 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	}
 
 	if *hasEventLast24h {
-		// TODO add metric
+		//add metric
+		DroppedDuplicates.WithLabelValues(event.TenantID).Inc()
+
 		s.logger.WarnContext(ctx, "Duplicated event_id", correlationIDKey, correlationID, "event_id", event.EventID)
 		return nil
 	}

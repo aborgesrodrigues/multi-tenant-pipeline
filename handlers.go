@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 )
 
 type Handler struct {
@@ -56,6 +57,13 @@ func writeResponse(w http.ResponseWriter, status int, message any) error {
 	return nil
 }
 
+func writeResponseEvent(w http.ResponseWriter, status int, message any, event *Event) error {
+	// increment metric
+	IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(status)).Inc()
+
+	return writeResponse(w, status, message)
+}
+
 func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
 	correlationID := r.Context().Value(correlationIDKey)
 
@@ -69,20 +77,20 @@ func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
 	// check event type value
 	if err := validateEvent(event); err != nil {
 		h.logger.Error("Invalid event_type value", correlationIDKey, correlationID, "error", err)
-		writeResponse(w, http.StatusBadRequest, fmt.Sprintf("Invalid event_type value: %s", event.EventType))
+		writeResponseEvent(w, http.StatusBadRequest, fmt.Sprintf("Invalid event_type value: %s", event.EventType), event)
 		return
 	}
 
 	if err := h.service.AddEvent(r.Context(), event); err != nil {
 		h.logger.Error("Error in handler.addEvent", correlationIDKey, correlationID, "error", err)
 
-		if err := writeResponse(w, http.StatusInternalServerError, "error adding event"); err != nil {
+		if err := writeResponseEvent(w, http.StatusInternalServerError, "error adding event", event); err != nil {
 			h.logger.Error(err.Error())
 		}
 		return
 	}
 
-	if err := writeResponse(w, http.StatusOK, "ok"); err != nil {
+	if err := writeResponseEvent(w, http.StatusOK, "ok", event); err != nil {
 		h.logger.Error(err.Error())
 	}
 }
@@ -116,18 +124,27 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// create an entry for each event_id
 	response := make(map[string]string)
 	for _, event := range eventsBatch.Events {
 		response[event.EventID.String()] = "ok"
 		if err := validateEvent(&event); err != nil {
+			// increment metric
+			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusBadRequest)).Inc()
+
 			response[event.EventID.String()] = errInvalidEventType.Error()
 			continue
 		}
 
 		if err := h.service.AddEvent(r.Context(), &event); err != nil {
+			// increment metric
+			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusInternalServerError)).Inc()
+
 			response[event.EventID.String()] = "error"
 			continue
 		}
+		// increment metric
+		IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusOK)).Inc()
 	}
 
 	if err := writeResponse(w, http.StatusOK, response); err != nil {

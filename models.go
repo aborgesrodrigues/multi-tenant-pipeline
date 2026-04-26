@@ -34,6 +34,14 @@ type Event struct {
 	DeviceID      *string           `json:"device_id,omitempty"`
 }
 
+func (e *Event) getSchemaVersion() SchemaVersionType {
+	if e.SchemaVersion == "" {
+		return v1SchemaType
+	}
+
+	return e.SchemaVersion
+}
+
 type EventsBatch struct {
 	Events []Event `json:"events"`
 }
