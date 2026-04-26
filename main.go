@@ -17,6 +17,7 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /v1/health", handler.health)
 	mux.HandleFunc("POST /v1/events", handler.addEvent)
+	mux.HandleFunc("POST /v1/events/batch", handler.addEventBatch)
 
 	server := &http.Server{
 		Addr:         ":8080",

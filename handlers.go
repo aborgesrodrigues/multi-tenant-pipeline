@@ -2,15 +2,19 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 )
 
 type Handler struct {
-	logger  *slog.Logger
-	service SVCInterface
+	logger            *slog.Logger
+	service           SVCInterface
+	maxEventBatchSize int
 }
+
+var errInvalidEventType = errors.New("invalid event_type value")
 
 func NewHandler(logger *slog.Logger) (*Handler, error) {
 	svc, err := NewService(logger)
@@ -20,8 +24,9 @@ func NewHandler(logger *slog.Logger) (*Handler, error) {
 	}
 
 	return &Handler{
-		logger:  logger,
-		service: svc,
+		logger:            logger,
+		service:           svc,
+		maxEventBatchSize: 500,
 	}, nil
 }
 
@@ -60,11 +65,9 @@ func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// check event type value
-	if event.EventType != pageViewEventType && event.EventType != productClickEventType &&
-		event.EventType != addToCartEventType && event.EventType != purchaseEventType {
-
-		h.logger.Error("Invalid event_type value")
-		writeResponse(w, http.StatusBadRequest, "Invalid event_type value")
+	if err := validateEvent(event); err != nil {
+		h.logger.Error("Invalid event_type value", "error", err)
+		writeResponse(w, http.StatusBadRequest, fmt.Sprintf("Invalid event_type value: %s", event.EventType))
 		return
 	}
 
@@ -78,6 +81,52 @@ func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := writeResponse(w, http.StatusOK, "ok"); err != nil {
+		h.logger.Error(err.Error())
+	}
+}
+
+func validateEvent(event *Event) error {
+	if event.EventType != pageViewEventType && event.EventType != productClickEventType &&
+		event.EventType != addToCartEventType && event.EventType != purchaseEventType {
+
+		return errInvalidEventType
+	}
+
+	return nil
+}
+
+func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
+	eventsBatch := &EventsBatch{}
+	if err := json.NewDecoder(r.Body).Decode(eventsBatch); err != nil {
+		h.logger.Error("Unable to decode request body in handler.addEventBatch", "error", err)
+		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
+		return
+	}
+
+	eventsSize := len(eventsBatch.Events)
+	if eventsSize > h.maxEventBatchSize {
+		message := fmt.Sprintf("The maximum amount of events sent exceeds the allowed limit. Allowed: %d, sent %d", 500, eventsSize)
+
+		h.logger.Error(message)
+		writeResponse(w, http.StatusBadRequest, message)
+		return
+	}
+
+	response := make(map[string]string)
+	for _, event := range eventsBatch.Events {
+		response[event.EventID.String()] = "ok"
+		if err := validateEvent(&event); err != nil {
+			response[event.EventID.String()] = errInvalidEventType.Error()
+			continue
+		}
+
+		if err := h.service.AddEvent(r.Context(), &event); err != nil {
+			response[event.EventID.String()] = "error"
+			continue
+		}
+	}
+
+	if err := writeResponse(w, http.StatusOK, response); err != nil {
 		h.logger.Error(err.Error())
 	}
 }

@@ -33,3 +33,7 @@ type Event struct {
 	SchemaVersion SchemaVersionType `json:"schema_version"`
 	DeviceID      *string           `json:"device_id,omitempty"`
 }
+
+type EventsBatch struct {
+	Events []Event `json:"events"`
+}
