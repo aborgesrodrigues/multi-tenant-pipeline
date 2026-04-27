@@ -53,6 +53,10 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 		return nil
 	}
 
+	event.CorrelationID = correlationID.(string)
+	if err != nil {
+		return fmt.Errorf("invalid correlation id")
+	}
 	// set schema version if not passed
 	if event.SchemaVersion == "" {
 		event.SchemaVersion = v1SchemaType

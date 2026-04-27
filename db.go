@@ -80,10 +80,11 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	_, err := d.db.ExecContext(
 		ctx,
 		`	
-			INSERT INTO public.event(event_id, tenant_id, user_id, session_id, event_type, properties, ocurred_at, schema_version, device_id)
-        	VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			INSERT INTO public.event(event_id, tenant_id, user_id, session_id, event_type, properties, ocurred_at, schema_version, device_id, correlation_id)
+        	VALUES($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		`,
-		event.EventID, event.TenantID, event.UserID, event.SessionID, event.EventType, event.Properties, event.OccurredAt, event.SchemaVersion, event.DeviceID,
+		event.EventID, event.TenantID, event.UserID, event.SessionID, event.EventType,
+		event.Properties, event.OccurredAt, event.SchemaVersion, event.DeviceID, event.CorrelationID,
 	)
 
 	if err != nil {

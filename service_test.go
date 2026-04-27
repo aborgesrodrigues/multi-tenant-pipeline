@@ -41,6 +41,7 @@ func TestServiceHealth(t *testing.T) {
 }
 
 func TestServiceAddEvent(t *testing.T) {
+	ctx := context.WithValue(context.Background(), correlationIDKey, "some_key")
 	t.Run("sucess", func(t *testing.T) {
 		service := &Service{
 			logger: testLogger(),
@@ -50,7 +51,7 @@ func TestServiceAddEvent(t *testing.T) {
 		}
 
 		event := newTestEvent(pageViewEventType)
-		err := service.AddEvent(context.Background(), &event)
+		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
 	})
@@ -82,7 +83,7 @@ func TestServiceAddEvent(t *testing.T) {
 		}
 		event := newTestEvent(pageViewEventType)
 
-		err := service.AddEvent(context.WithValue(context.Background(), correlationIDKey, "corr-1"), &event)
+		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
 		assert.Equal(t, db.addEventCalls, 0)
@@ -99,7 +100,7 @@ func TestServiceAddEvent(t *testing.T) {
 		}
 		event := newTestEvent(pageViewEventType)
 
-		err := service.AddEvent(context.Background(), &event)
+		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
 		assert.Equal(t, db.addEventCalls, 1)
@@ -116,7 +117,7 @@ func TestServiceAddEvent(t *testing.T) {
 		}
 		event := newTestEvent(pageViewEventType)
 
-		err := service.AddEvent(context.Background(), &event)
+		err := service.AddEvent(ctx, &event)
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "Error saving events")

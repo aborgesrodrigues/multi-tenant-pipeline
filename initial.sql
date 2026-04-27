@@ -7,6 +7,7 @@ CREATE TABLE public."event" (
 	event_type varchar NOT NULL,
 	properties json NOT NULL,
 	ocurred_at timestamp without time zone NOT NULL,
+	correlation_id varchar NOT NULL,
 	CONSTRAINT event_pk PRIMARY KEY (id)
 );
 
