@@ -1,10 +1,10 @@
 # Multi-Tenant Pipeline
 
-Simple HTTP service to ingest tenant events into Postgres, with Prometheus metrics.
+Simple HTTP service for ingesting tenant events into Postgres, with Prometheus metrics.
 
 ## Features
 
-- Healthcheck endpoint
+- Health check endpoint
 - Single event ingestion
 - Batch event ingestion (up to 500 events per request)
 - Duplicate detection for the same `event_id` in the last 24h
@@ -61,7 +61,7 @@ For batch ingestion:
 
 ## Environment variables
 
-Use `.env.example` as reference:
+Use `.env.example` as a reference:
 
 - `POSTGRES_USER`
 - `POSTGRES_PASSWORD`
@@ -76,7 +76,7 @@ cp .env.example .env
 make start
 ```
 
-Service runs on `http://localhost:8080`.
+The service runs on `http://localhost:8080`.
 
 Support services only (DB + Prometheus):
 
@@ -99,5 +99,9 @@ make test
 ## Not implemented yet
 
 - Per-tenant rate limiting
-- Saving NDJSON files on disk
+- Saving NDJSON files to disk
 - Integration tests
+
+## Use of AI
+
+I used AI to help design approaches related to Bigtable and BigQuery, as I am not familiar with them.
