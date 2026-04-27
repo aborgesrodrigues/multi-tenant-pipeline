@@ -94,5 +94,6 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 }
 
 func (d *DB) Close() error {
+	d.logger.Info("Closing database")
 	return d.db.Close()
 }
