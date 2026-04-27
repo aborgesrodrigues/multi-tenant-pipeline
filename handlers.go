@@ -7,12 +7,23 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+
+	"github.com/google/uuid"
 )
 
 type Handler struct {
 	logger            *slog.Logger
 	service           SVCInterface
 	maxEventBatchSize int
+}
+
+type ResponseEvent struct {
+	EventID    uuid.UUID `json:"event_id"`
+	StatusCode int       `json:"status_code"`
+}
+
+type ResponseBatch struct {
+	Results []ResponseEvent `json:"results"`
 }
 
 var errInvalidEventType = errors.New("invalid event_type value")
@@ -125,14 +136,17 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// create an entry for each event_id
-	response := make(map[string]string)
-	for _, event := range eventsBatch.Events {
-		response[event.EventID.String()] = "ok"
+	results := make([]ResponseEvent, eventsSize)
+	for i, event := range eventsBatch.Events {
+		results[i] = ResponseEvent{
+			EventID:    event.EventID,
+			StatusCode: http.StatusOK,
+		}
 		if err := validateEvent(&event); err != nil {
 			// increment metric
 			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusBadRequest)).Inc()
 
-			response[event.EventID.String()] = errInvalidEventType.Error()
+			results[i].StatusCode = http.StatusBadRequest
 			continue
 		}
 
@@ -140,14 +154,14 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 			// increment metric
 			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusInternalServerError)).Inc()
 
-			response[event.EventID.String()] = "error"
+			results[i].StatusCode = http.StatusInternalServerError
 			continue
 		}
 		// increment metric
 		IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusOK)).Inc()
 	}
 
-	if err := writeResponse(w, http.StatusOK, response); err != nil {
+	if err := writeResponse(w, http.StatusOK, results); err != nil {
 		h.logger.Error(err.Error())
 	}
 }

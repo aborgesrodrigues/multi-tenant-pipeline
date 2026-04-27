@@ -77,7 +77,7 @@ func TestHandlerHealth(t *testing.T) {
 }
 
 func TestHandlerAddEvent(t *testing.T) {
-	t.Run("returns 400 for invalid JSON payload", func(t *testing.T) {
+	t.Run("invalid_json_payload", func(t *testing.T) {
 		handler := &Handler{
 			logger:  testLogger(),
 			service: &mockService{},
@@ -90,7 +90,7 @@ func TestHandlerAddEvent(t *testing.T) {
 		assert.Equal(t, recorder.Code, http.StatusBadRequest)
 	})
 
-	t.Run("returns 400 for invalid event type", func(t *testing.T) {
+	t.Run("invalid_event_type", func(t *testing.T) {
 		resetMetrics()
 
 		service := &mockService{}
@@ -112,7 +112,7 @@ func TestHandlerAddEvent(t *testing.T) {
 		assert.Equal(t, service.addEventCalls, 0)
 	})
 
-	t.Run("returns 500 when service fails", func(t *testing.T) {
+	t.Run("service_fails", func(t *testing.T) {
 		resetMetrics()
 
 		service := &mockService{
@@ -136,7 +136,7 @@ func TestHandlerAddEvent(t *testing.T) {
 		assert.Equal(t, service.addEventCalls, 1)
 	})
 
-	t.Run("returns 200 when service succeeds", func(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
 		resetMetrics()
 
 		service := &mockService{}
@@ -160,7 +160,7 @@ func TestHandlerAddEvent(t *testing.T) {
 }
 
 func TestHandlerAddEventBatch(t *testing.T) {
-	t.Run("returns 400 when batch size exceeds limit", func(t *testing.T) {
+	t.Run("batch_size_exceeds_limit", func(t *testing.T) {
 		handler := &Handler{
 			logger:            testLogger(),
 			service:           &mockService{},
@@ -188,7 +188,7 @@ func TestHandlerAddEventBatch(t *testing.T) {
 		assert.Contains(t, response, "The maximum amount of events sent exceeds the allowed limit")
 	})
 
-	t.Run("returns per-event statuses", func(t *testing.T) {
+	t.Run("success", func(t *testing.T) {
 		resetMetrics()
 
 		successEvent := newTestEvent(pageViewEventType)
@@ -222,14 +222,18 @@ func TestHandlerAddEventBatch(t *testing.T) {
 
 		handler.addEventBatch(recorder, req)
 
-		response := make(map[string]string)
+		var response []ResponseEvent
 		err = json.NewDecoder(recorder.Body).Decode(&response)
 
 		assert.Equal(t, recorder.Code, http.StatusOK)
 		assert.NoError(t, err)
-		assert.Equal(t, response[successEvent.EventID.String()], "ok")
-		assert.Equal(t, response[invalidEvent.EventID.String()], errInvalidEventType.Error())
-		assert.Equal(t, response[errorEvent.EventID.String()], "error")
+		assert.Len(t, response, 3)
+		assert.Equal(t, response[0].EventID, successEvent.EventID)
+		assert.Equal(t, response[0].StatusCode, http.StatusOK)
+		assert.Equal(t, response[1].EventID, invalidEvent.EventID)
+		assert.Equal(t, response[1].StatusCode, http.StatusBadRequest)
+		assert.Equal(t, response[2].EventID, errorEvent.EventID)
+		assert.Equal(t, response[2].StatusCode, http.StatusInternalServerError)
 		assert.Equal(t, service.addEventCalls, 2)
 	})
 }
