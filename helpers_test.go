@@ -70,6 +70,21 @@ func (m *mockDB) Close() error {
 	return m.closeErr
 }
 
+type mockNDJSON struct {
+	addEventCalls        int
+	closeCalls           int
+	lastAddEventArgument *Event
+}
+
+func (m *mockNDJSON) AddEvent(event *Event) {
+	m.addEventCalls++
+	m.lastAddEventArgument = event
+}
+
+func (m *mockNDJSON) Close() {
+	m.closeCalls++
+}
+
 func testLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
