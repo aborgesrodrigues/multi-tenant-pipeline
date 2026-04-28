@@ -11,6 +11,7 @@ import (
 type Service struct {
 	logger *slog.Logger
 	db     DBInterface
+	ndjson NDJSONInterface
 }
 
 type SVCInterface interface {
@@ -29,6 +30,7 @@ func NewService(logger *slog.Logger) (*Service, error) {
 	return &Service{
 		logger: logger,
 		db:     db,
+		ndjson: NewNDJSON(logger),
 	}, nil
 }
 
@@ -54,9 +56,7 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	}
 
 	event.CorrelationID = correlationID.(string)
-	if err != nil {
-		return fmt.Errorf("invalid correlation id")
-	}
+
 	// set schema version if not passed
 	if event.SchemaVersion == "" {
 		event.SchemaVersion = v1SchemaType
@@ -76,6 +76,7 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	// TODO: add saving NDJSON files
 	g.Go(func() error {
 		// if context is closed should handle flushing the data to the files
+		s.ndjson.AddEvent(event)
 		return nil
 	})
 
@@ -88,5 +89,26 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 }
 
 func (s *Service) Shutdown() error {
-	return s.db.Close()
+	var g errgroup.Group
+	g.Go(func() error {
+		if err := s.db.Close(); err != nil {
+			return fmt.Errorf("error closing db: %w", err)
+		}
+
+		return nil
+	})
+
+	// TODO: add saving NDJSON files
+	g.Go(func() error {
+		// if context is closed should handle flushing the data to the files
+		s.ndjson.Close()
+		return nil
+	})
+
+	// wait for goroutines to finish
+	if err := g.Wait(); err != nil {
+		return fmt.Errorf("Error saving events %w", err)
+	}
+
+	return nil
 }
