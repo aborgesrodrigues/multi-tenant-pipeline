@@ -21,12 +21,12 @@ type NDJSON struct {
 	buffer        map[string][]*Event
 	file          map[string]*os.File
 	writer        map[string]*bufio.Writer
+	currentHour   map[string]string
 	bufferSize    int
 	ch            chan *Event
 	logger        *slog.Logger
 	path          string
 	flushInterval time.Duration
-	currentHour   string
 }
 
 func NewNDJSON(logger *slog.Logger) *NDJSON {
@@ -42,6 +42,7 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 		bufferSize:    100,
 		file:          make(map[string]*os.File),
 		writer:        make(map[string]*bufio.Writer),
+		currentHour:   make(map[string]string),
 		flushInterval: 5 * time.Second,
 	}
 
@@ -93,7 +94,7 @@ func (nd *NDJSON) flush() {
 	hour := now.Format("2006-01-02-15")
 
 	for tenantID, events := range nd.buffer {
-		if hour != nd.currentHour || nd.writer[tenantID] == nil {
+		if hour != nd.currentHour[tenantID] {
 			nd.rotate(hour, tenantID)
 		}
 
@@ -153,7 +154,7 @@ func (nd *NDJSON) rotate(hour string, tenantID string) {
 	nd.file[tenantID] = file
 	nd.writer[tenantID] = bufio.NewWriter(file)
 
-	nd.currentHour = hour
+	nd.currentHour[tenantID] = hour
 }
 
 func (nd *NDJSON) Close() {

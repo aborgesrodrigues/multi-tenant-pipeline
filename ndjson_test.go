@@ -25,7 +25,6 @@ func TestNDJSONAddEvent(t *testing.T) {
 
 func TestNDJSONFlush(t *testing.T) {
 	tmpDir := t.TempDir()
-	hour := time.Now().Format("2006-01-02-15")
 
 	event1 := newTestEvent(pageViewEventType)
 	event2 := newTestEvent(purchaseEventType)
@@ -38,12 +37,13 @@ func TestNDJSONFlush(t *testing.T) {
 		buffer:      map[string][]*Event{event1.TenantID: {&event1, &event2}},
 		file:        make(map[string]*os.File),
 		writer:      make(map[string]*bufio.Writer),
-		currentHour: "",
+		currentHour: make(map[string]string),
 	}
 
 	nd.flush()
 	nd.closeFiles()
 
+	hour := nd.currentHour[event1.TenantID]
 	filename := filepath.Join(tmpDir, event1.TenantID, hour+".ndjson")
 	data, err := os.ReadFile(filename)
 	assert.NoError(t, err)
@@ -75,14 +75,15 @@ func TestNDJSONRotateAndCloseFiles(t *testing.T) {
 		buffer: map[string][]*Event{
 			tenantID: {},
 		},
-		file:   make(map[string]*os.File),
-		writer: make(map[string]*bufio.Writer),
+		file:        make(map[string]*os.File),
+		writer:      make(map[string]*bufio.Writer),
+		currentHour: make(map[string]string),
 	}
 
 	nd.rotate(hour, tenantID)
 	assert.NotNil(t, nd.file[tenantID])
 	assert.NotNil(t, nd.writer[tenantID])
-	assert.Equal(t, hour, nd.currentHour)
+	assert.Equal(t, hour, nd.currentHour[tenantID])
 
 	_, err := nd.writer[tenantID].WriteString("{\"ok\":true}\n")
 	assert.NoError(t, err)
