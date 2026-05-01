@@ -99,34 +99,35 @@ func (nd *NDJSON) process() {
 }
 
 func (nd *NDJSON) flush() {
-	nd.logger.Info("Flushing data to files", "amount of tenants", len(nd.NDJSONTenant))
-
 	now := time.Now()
 	hour := now.Format("2006-01-02-15-04")
 
 	for tenantID, ndjsonTenant := range nd.NDJSONTenant {
-		if hour != ndjsonTenant.currentHour {
-			nd.rotate(hour, tenantID)
-		}
-
-		nd.logger.Info("Flushing data", "tenant_id", tenantID, "amount", len(ndjsonTenant.buffer))
-		for _, event := range ndjsonTenant.buffer {
-			data, err := json.Marshal(event)
-			if err != nil {
-				nd.logger.Error("error marshalling event to write to json", "error", err)
-				continue
-			}
-
-			ndjsonTenant.writer.Write(data)
-			ndjsonTenant.writer.WriteByte('\n')
-		}
-
-		// clear buffer
-		clear(ndjsonTenant.buffer)
-		ndjsonTenant.buffer = ndjsonTenant.buffer[:0]
-
-		nd.NDJSONTenant[tenantID] = ndjsonTenant
+		go nd.flushWorker(hour, tenantID, ndjsonTenant)
 	}
+}
+
+func (nd *NDJSON) flushWorker(hour, tenantID string, ndjsonTenant *NDJSONTenant) {
+	if hour != ndjsonTenant.currentHour {
+		nd.rotate(hour, tenantID)
+	}
+
+	for _, event := range ndjsonTenant.buffer {
+		data, err := json.Marshal(event)
+		if err != nil {
+			nd.logger.Error("error marshalling event to write to json", "error", err)
+			continue
+		}
+
+		ndjsonTenant.writer.Write(data)
+		ndjsonTenant.writer.WriteByte('\n')
+	}
+
+	// clear buffer
+	clear(ndjsonTenant.buffer)
+	ndjsonTenant.buffer = ndjsonTenant.buffer[:0]
+
+	nd.NDJSONTenant[tenantID] = ndjsonTenant
 }
 
 func (nd *NDJSON) closeFiles() {
