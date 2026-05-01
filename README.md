@@ -99,7 +99,6 @@ make test
 ## Not implemented yet
 
 - Per-tenant rate limiting
-- Saving NDJSON files to disk
 - Integration tests
 
 ## Use of AI
