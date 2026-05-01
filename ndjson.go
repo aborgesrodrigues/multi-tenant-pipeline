@@ -15,13 +15,17 @@ type NDJSONInterface interface {
 	Close()
 }
 
+type NDJSONTenant struct {
+	buffer      []*Event
+	file        *os.File
+	writer      *bufio.Writer
+	currentHour string
+}
+
 type NDJSON struct {
 	ctx           context.Context
 	cancel        context.CancelFunc
-	buffer        map[string][]*Event
-	file          map[string]*os.File
-	writer        map[string]*bufio.Writer
-	currentHour   map[string]string
+	NDJSONTenant  map[string]*NDJSONTenant
 	bufferSize    int
 	ch            chan *Event
 	logger        *slog.Logger
@@ -38,11 +42,8 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 		logger:        logger,
 		path:          "/data/analytical/",
 		ch:            make(chan *Event, 1000),
-		buffer:        make(map[string][]*Event),
+		NDJSONTenant:  make(map[string]*NDJSONTenant),
 		bufferSize:    100,
-		file:          make(map[string]*os.File),
-		writer:        make(map[string]*bufio.Writer),
-		currentHour:   make(map[string]string),
 		flushInterval: 5 * time.Second,
 	}
 
@@ -65,20 +66,26 @@ func (nd *NDJSON) process() {
 		select {
 		case <-nd.ctx.Done():
 			nd.closeFiles()
-		case event := <-nd.ch:
+		case event, ok := <-nd.ch:
+			if !ok {
+				nd.logger.Info("No event in the channel")
+				continue
+			}
 			nd.logger.Info("Received event", "tenant_id", event.TenantID)
 
 			key := event.TenantID
-			buffer, ok := nd.buffer[key]
+			ndjsonTenant, ok := nd.NDJSONTenant[key]
 			if !ok {
-				buffer = make([]*Event, 0, nd.bufferSize)
+				ndjsonTenant = &NDJSONTenant{
+					buffer: make([]*Event, 0, nd.bufferSize),
+				}
 			}
 
-			buffer = append(buffer, event)
-			nd.buffer[key] = buffer
+			ndjsonTenant.buffer = append(ndjsonTenant.buffer, event)
+			nd.NDJSONTenant[key] = ndjsonTenant
 
 			// check if buffer is full
-			if len(nd.buffer[key]) == nd.bufferSize {
+			if len(ndjsonTenant.buffer) == nd.bufferSize {
 				nd.flush()
 			}
 		case <-ticker.C:
@@ -93,39 +100,43 @@ func (nd *NDJSON) flush() {
 	now := time.Now()
 	hour := now.Format("2006-01-02-15")
 
-	for tenantID, events := range nd.buffer {
-		if hour != nd.currentHour[tenantID] {
+	for tenantID, ndjsonTenant := range nd.NDJSONTenant {
+		if hour != ndjsonTenant.currentHour {
 			nd.rotate(hour, tenantID)
 		}
 
-		nd.logger.Info("Flushing data", "tenant_id", tenantID, "amount", len(events))
-		for _, event := range events {
+		nd.logger.Info("Flushing data", "tenant_id", tenantID, "amount", len(ndjsonTenant.buffer))
+		for _, event := range ndjsonTenant.buffer {
 			data, err := json.Marshal(event)
 			if err != nil {
 				nd.logger.Error("error marshalling event to write to json", "error", err)
 				continue
 			}
 
-			nd.writer[tenantID].Write(data)
-			nd.writer[tenantID].WriteByte('\n')
+			ndjsonTenant.writer.Write(data)
+			ndjsonTenant.writer.WriteByte('\n')
 		}
 
 		// clear buffer
-		clear(events)
-		nd.buffer[tenantID] = events[:0]
+		clear(ndjsonTenant.buffer)
+		ndjsonTenant.buffer = ndjsonTenant.buffer[:0]
+
+		nd.NDJSONTenant[tenantID] = ndjsonTenant
 	}
 }
 
 func (nd *NDJSON) closeFiles() {
 	nd.logger.Info("Closing files")
 
-	for tenantID := range nd.buffer {
-		if nd.writer[tenantID] != nil {
-			nd.writer[tenantID].Flush()
+	for tenantID, ndjsonTenant := range nd.NDJSONTenant {
+		if ndjsonTenant.writer != nil {
+			ndjsonTenant.writer.Flush()
 		}
-		if nd.file[tenantID] != nil {
-			nd.file[tenantID].Close()
+		if ndjsonTenant.file != nil {
+			ndjsonTenant.file.Close()
 		}
+
+		nd.NDJSONTenant[tenantID] = ndjsonTenant
 	}
 }
 
@@ -151,14 +162,17 @@ func (nd *NDJSON) rotate(hour string, tenantID string) {
 		nd.logger.Error("error creating file", "filename", filename, "error", err)
 		return
 	}
-	nd.file[tenantID] = file
-	nd.writer[tenantID] = bufio.NewWriter(file)
 
-	nd.currentHour[tenantID] = hour
+	ndjsonTenant := nd.NDJSONTenant[tenantID]
+	// update ndjson tenant
+	ndjsonTenant.file = file
+	ndjsonTenant.writer = bufio.NewWriter(file)
+	ndjsonTenant.currentHour = hour
 }
 
 func (nd *NDJSON) Close() {
 	nd.logger.Info("Closing NDJSON")
 
+	close(nd.ch)
 	nd.cancel()
 }

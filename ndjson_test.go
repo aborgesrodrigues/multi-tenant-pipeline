@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -32,18 +31,19 @@ func TestNDJSONFlush(t *testing.T) {
 	event2.TenantID = "tenant-flush"
 
 	nd := &NDJSON{
-		logger:      testLogger(),
-		path:        tmpDir,
-		buffer:      map[string][]*Event{event1.TenantID: {&event1, &event2}},
-		file:        make(map[string]*os.File),
-		writer:      make(map[string]*bufio.Writer),
-		currentHour: make(map[string]string),
+		logger: testLogger(),
+		path:   tmpDir,
+		NDJSONTenant: map[string]*NDJSONTenant{
+			event1.TenantID: {
+				buffer: []*Event{&event1, &event2},
+			},
+		},
 	}
 
 	nd.flush()
 	nd.closeFiles()
 
-	hour := nd.currentHour[event1.TenantID]
+	hour := nd.NDJSONTenant[event1.TenantID].currentHour
 	filename := filepath.Join(tmpDir, event1.TenantID, hour+".ndjson")
 	data, err := os.ReadFile(filename)
 	assert.NoError(t, err)
@@ -61,7 +61,7 @@ func TestNDJSONFlush(t *testing.T) {
 
 	assert.Equal(t, event1.EventID, decoded[0].EventID)
 	assert.Equal(t, event2.EventID, decoded[1].EventID)
-	assert.Len(t, nd.buffer[event1.TenantID], 0)
+	assert.Len(t, nd.NDJSONTenant[event1.TenantID].buffer, 0)
 }
 
 func TestNDJSONRotateAndCloseFiles(t *testing.T) {
@@ -72,20 +72,19 @@ func TestNDJSONRotateAndCloseFiles(t *testing.T) {
 	nd := &NDJSON{
 		logger: testLogger(),
 		path:   tmpDir,
-		buffer: map[string][]*Event{
-			tenantID: {},
+		NDJSONTenant: map[string]*NDJSONTenant{
+			tenantID: {
+				buffer: make([]*Event, 0),
+			},
 		},
-		file:        make(map[string]*os.File),
-		writer:      make(map[string]*bufio.Writer),
-		currentHour: make(map[string]string),
 	}
 
 	nd.rotate(hour, tenantID)
-	assert.NotNil(t, nd.file[tenantID])
-	assert.NotNil(t, nd.writer[tenantID])
-	assert.Equal(t, hour, nd.currentHour[tenantID])
+	assert.NotNil(t, nd.NDJSONTenant[tenantID].file)
+	assert.NotNil(t, nd.NDJSONTenant[tenantID].writer)
+	assert.Equal(t, hour, nd.NDJSONTenant[tenantID].currentHour)
 
-	_, err := nd.writer[tenantID].WriteString("{\"ok\":true}\n")
+	_, err := nd.NDJSONTenant[tenantID].writer.WriteString("{\"ok\":true}\n")
 	assert.NoError(t, err)
 
 	nd.closeFiles()
