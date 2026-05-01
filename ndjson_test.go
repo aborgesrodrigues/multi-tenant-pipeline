@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -25,43 +27,76 @@ func TestNDJSONAddEvent(t *testing.T) {
 func TestNDJSONFlush(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	event1 := newTestEvent(pageViewEventType)
-	event2 := newTestEvent(purchaseEventType)
-	event1.TenantID = "tenant-flush"
-	event2.TenantID = "tenant-flush"
+	tenants := []string{"tenant-flush-1", "tenant-flush-2", "tenant-flush-3"}
+	expectedIDsByTenant := make(map[string][]uuid.UUID, len(tenants))
+	tenantData := make(map[string]*NDJSONTenant, len(tenants))
+
+	for _, tenantID := range tenants {
+		event1 := newTestEvent(pageViewEventType)
+		event2 := newTestEvent(purchaseEventType)
+		event1.TenantID = tenantID
+		event2.TenantID = tenantID
+
+		expectedIDsByTenant[tenantID] = []uuid.UUID{event1.EventID, event2.EventID}
+		tenantData[tenantID] = &NDJSONTenant{
+			tenantID: tenantID,
+			buffer:   []*Event{&event1, &event2},
+		}
+	}
 
 	nd := &NDJSON{
-		logger: testLogger(),
-		path:   tmpDir,
-		NDJSONTenant: map[string]*NDJSONTenant{
-			event1.TenantID: {
-				buffer: []*Event{&event1, &event2},
-			},
-		},
+		logger:       testLogger(),
+		path:         tmpDir,
+		NDJSONTenant: tenantData,
+		flushWorkers: 3,
+		locker:       &sync.Mutex{},
 	}
 
 	nd.flush()
+
+	// flush is asynchronous; wait until all workers drain tenant buffers.
+	assert.Eventually(t, func() bool {
+		nd.locker.Lock()
+		defer nd.locker.Unlock()
+
+		for _, tenantID := range tenants {
+			if len(nd.NDJSONTenant[tenantID].buffer) != 0 {
+				return false
+			}
+			if nd.NDJSONTenant[tenantID].currentHour == "" {
+				return false
+			}
+		}
+
+		return true
+	}, 2*time.Second, 10*time.Millisecond)
+
 	nd.closeFiles()
 
-	hour := nd.NDJSONTenant[event1.TenantID].currentHour
-	filename := filepath.Join(tmpDir, event1.TenantID, hour+".ndjson")
-	data, err := os.ReadFile(filename)
-	assert.NoError(t, err)
+	for _, tenantID := range tenants {
+		nd.locker.Lock()
+		hour := nd.NDJSONTenant[tenantID].currentHour
+		nd.locker.Unlock()
 
-	lines := splitNonEmptyLines(string(data))
-	assert.Len(t, lines, 2)
-
-	var decoded []Event
-	for _, line := range lines {
-		var evt Event
-		err := json.Unmarshal([]byte(line), &evt)
+		filename := filepath.Join(tmpDir, tenantID, hour+".ndjson")
+		data, err := os.ReadFile(filename)
 		assert.NoError(t, err)
-		decoded = append(decoded, evt)
-	}
 
-	assert.Equal(t, event1.EventID, decoded[0].EventID)
-	assert.Equal(t, event2.EventID, decoded[1].EventID)
-	assert.Len(t, nd.NDJSONTenant[event1.TenantID].buffer, 0)
+		lines := splitNonEmptyLines(string(data))
+		if !assert.Len(t, lines, 2) {
+			continue
+		}
+
+		var actualIDs []uuid.UUID
+		for _, line := range lines {
+			var evt Event
+			err := json.Unmarshal([]byte(line), &evt)
+			assert.NoError(t, err)
+			actualIDs = append(actualIDs, evt.EventID)
+		}
+
+		assert.ElementsMatch(t, expectedIDsByTenant[tenantID], actualIDs)
+	}
 }
 
 func TestNDJSONRotateAndCloseFiles(t *testing.T) {
@@ -74,9 +109,12 @@ func TestNDJSONRotateAndCloseFiles(t *testing.T) {
 		path:   tmpDir,
 		NDJSONTenant: map[string]*NDJSONTenant{
 			tenantID: {
-				buffer: make([]*Event, 0),
+				tenantID: tenantID,
+				buffer:   make([]*Event, 0),
 			},
 		},
+		flushWorkers: 1,
+		locker:       &sync.Mutex{},
 	}
 
 	nd.rotate(hour, tenantID)
