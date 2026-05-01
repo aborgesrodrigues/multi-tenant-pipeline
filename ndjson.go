@@ -65,11 +65,15 @@ func (nd *NDJSON) process() {
 	for {
 		select {
 		case <-nd.ctx.Done():
+			nd.flush()
 			nd.closeFiles()
+			return
 		case event, ok := <-nd.ch:
 			if !ok {
 				nd.logger.Info("No event in the channel")
-				continue
+				nd.flush()
+				nd.closeFiles()
+				return
 			}
 			nd.logger.Info("Received event", "tenant_id", event.TenantID)
 
@@ -95,10 +99,10 @@ func (nd *NDJSON) process() {
 }
 
 func (nd *NDJSON) flush() {
-	nd.logger.Info("Flushing data to files")
+	nd.logger.Info("Flushing data to files", "amount of tenants", len(nd.NDJSONTenant))
 
 	now := time.Now()
-	hour := now.Format("2006-01-02-15")
+	hour := now.Format("2006-01-02-15-04")
 
 	for tenantID, ndjsonTenant := range nd.NDJSONTenant {
 		if hour != ndjsonTenant.currentHour {
@@ -168,6 +172,8 @@ func (nd *NDJSON) rotate(hour string, tenantID string) {
 	ndjsonTenant.file = file
 	ndjsonTenant.writer = bufio.NewWriter(file)
 	ndjsonTenant.currentHour = hour
+
+	nd.NDJSONTenant[tenantID] = ndjsonTenant
 }
 
 func (nd *NDJSON) Close() {
