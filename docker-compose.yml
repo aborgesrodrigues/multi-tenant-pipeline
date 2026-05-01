@@ -12,6 +12,8 @@ services:
         condition: service_healthy
     env_file:
       - .env
+    volumes:
+      - ./data/analytical/:/data/analytical/
   db:
     image: postgres:13-alpine3.18
     restart: always

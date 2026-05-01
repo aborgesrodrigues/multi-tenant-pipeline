@@ -109,7 +109,7 @@ func (nd *NDJSON) process() {
 
 func (nd *NDJSON) flush() {
 	now := time.Now()
-	hour := now.Format("2006-01-02-15-04")
+	hour := now.Format("2006-01-02-15")
 
 	ndjsonTenantChannel := make(chan *NDJSONTenant, 10)
 
