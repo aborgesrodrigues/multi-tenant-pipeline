@@ -98,7 +98,6 @@ make test
 
 ## Not implemented yet
 
-- Per-tenant rate limiting
 - Integration tests
 
 ## Use of AI

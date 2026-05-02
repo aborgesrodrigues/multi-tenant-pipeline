@@ -28,8 +28,15 @@ func main() {
 	mux.HandleFunc("POST /v1/events/batch", handler.addEventBatch)
 	mux.Handle("/metrics", promhttp.Handler())
 
+	limiter := NewTenantLimiter(1000, 2000)
+
 	// set middlewares
-	middlewareMux := durationMetricMiddleware(correlationMiddleware(mux))
+	middlewareMux := durationMetricMiddleware(
+		rateLimitMiddleware(
+			limiter,
+			correlationMiddleware(mux),
+		),
+	)
 
 	server := &http.Server{
 		Addr:         ":8080",
