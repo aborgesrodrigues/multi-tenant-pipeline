@@ -34,7 +34,7 @@ type NDJSON struct {
 	path          string
 	flushInterval time.Duration
 	flushWorkers  int
-	locker        *sync.Mutex
+	locker        sync.Mutex
 }
 
 func NewNDJSON(logger *slog.Logger) *NDJSON {
@@ -50,7 +50,7 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 		bufferSize:    100,
 		flushInterval: 5 * time.Second,
 		flushWorkers:  5,
-		locker:        &sync.Mutex{},
+		locker:        sync.Mutex{},
 	}
 
 	go ndjson.process()

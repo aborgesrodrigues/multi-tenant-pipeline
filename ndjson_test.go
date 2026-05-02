@@ -49,7 +49,7 @@ func TestNDJSONFlush(t *testing.T) {
 		path:         tmpDir,
 		NDJSONTenant: tenantData,
 		flushWorkers: 3,
-		locker:       &sync.Mutex{},
+		locker:       sync.Mutex{},
 	}
 
 	nd.flush()
@@ -114,7 +114,7 @@ func TestNDJSONRotateAndCloseFiles(t *testing.T) {
 			},
 		},
 		flushWorkers: 1,
-		locker:       &sync.Mutex{},
+		locker:       sync.Mutex{},
 	}
 
 	nd.rotate(hour, tenantID)
