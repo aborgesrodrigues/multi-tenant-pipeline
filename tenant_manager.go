@@ -6,7 +6,7 @@ import (
 )
 
 type TenantLimiter struct {
-	mu      sync.RWMutex
+	locker  sync.RWMutex
 	buckets map[string]*TokenBucket
 	rate    float64
 	burst   float64
@@ -21,16 +21,16 @@ func NewTenantLimiter(rate float64, burst float64) *TenantLimiter {
 }
 
 func (tl *TenantLimiter) getBucket(tenantID string) *TokenBucket {
-	tl.mu.RLock()
+	tl.locker.RLock()
 	bucket, ok := tl.buckets[tenantID]
-	tl.mu.RUnlock()
+	tl.locker.RUnlock()
 
 	if ok {
 		return bucket
 	}
 
-	tl.mu.Lock()
-	defer tl.mu.Unlock()
+	tl.locker.Lock()
+	defer tl.locker.Unlock()
 
 	// Double-check locking
 	if bucket, ok = tl.buckets[tenantID]; ok {

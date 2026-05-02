@@ -41,19 +41,18 @@ func TestTenantLimiter(t *testing.T) {
 	assert.LessOrEqual(t, allowedCount, maxAllowed, "allowed requests should not exceed burst under concurrent load")
 	assert.GreaterOrEqual(t, allowedCount, 1, "at least one request should be allowed")
 
-	limiter.mu.RLock()
+	limiter.locker.RLock()
 	assert.Len(t, limiter.buckets, 1, "only one bucket should exist for the tenant")
 	bucket := limiter.buckets[tenantID]
-	limiter.mu.RUnlock()
+	limiter.locker.RUnlock()
 
-	if assert.NotNil(t, bucket) {
-		bucket.mu.Lock()
-		tokens := bucket.tokens
-		lastRefill := bucket.lastRefill
-		bucket.mu.Unlock()
+	assert.NotNil(t, bucket)
+	bucket.mu.Lock()
+	tokens := bucket.tokens
+	lastRefill := bucket.lastRefill
+	bucket.mu.Unlock()
 
-		assert.GreaterOrEqual(t, tokens, float64(0))
-		assert.LessOrEqual(t, tokens, float64(burst))
-		assert.WithinDuration(t, time.Now(), lastRefill, time.Second)
-	}
+	assert.GreaterOrEqual(t, tokens, float64(0))
+	assert.LessOrEqual(t, tokens, float64(burst))
+	assert.WithinDuration(t, time.Now(), lastRefill, time.Second)
 }
