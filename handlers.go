@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -166,9 +167,11 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) shutdown() {
+func (h *Handler) shutdown(ctx context.Context) error {
 	h.logger.Info("shutting down services")
-	if err := h.service.Shutdown(); err != nil {
-		h.logger.Error("Errof shutting down services")
+	if err := h.service.Shutdown(ctx); err != nil {
+		return fmt.Errorf("error shutting down services: %w", err)
 	}
+
+	return nil
 }

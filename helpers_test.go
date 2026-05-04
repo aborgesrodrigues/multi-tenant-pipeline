@@ -33,7 +33,7 @@ func (m *mockService) AddEvent(_ context.Context, event *Event) error {
 	return m.addEventErr
 }
 
-func (m *mockService) Shutdown() error {
+func (m *mockService) Shutdown(_ context.Context) error {
 	m.shutdownCalls++
 	return m.shutdownErr
 }
@@ -73,6 +73,7 @@ func (m *mockDB) Close() error {
 type mockNDJSON struct {
 	addEventCalls        int
 	closeCalls           int
+	closeErr             error
 	lastAddEventArgument *Event
 }
 
@@ -81,8 +82,9 @@ func (m *mockNDJSON) AddEvent(event *Event) {
 	m.lastAddEventArgument = event
 }
 
-func (m *mockNDJSON) Close() {
+func (m *mockNDJSON) Close(_ context.Context) error {
 	m.closeCalls++
+	return m.closeErr
 }
 
 func testLogger() *slog.Logger {

@@ -17,7 +17,7 @@ type Service struct {
 type SVCInterface interface {
 	Health(ctx context.Context) error
 	AddEvent(ctx context.Context, event *Event) error
-	Shutdown() error
+	Shutdown(ctx context.Context) error
 }
 
 func NewService(logger *slog.Logger) (*Service, error) {
@@ -88,7 +88,7 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	return nil
 }
 
-func (s *Service) Shutdown() error {
+func (s *Service) Shutdown(ctx context.Context) error {
 	var g errgroup.Group
 	g.Go(func() error {
 		if err := s.db.Close(); err != nil {
@@ -100,8 +100,10 @@ func (s *Service) Shutdown() error {
 
 	// TODO: add saving NDJSON files
 	g.Go(func() error {
-		// if context is closed should handle flushing the data to the files
-		s.ndjson.Close()
+		if err := s.ndjson.Close(ctx); err != nil {
+			return fmt.Errorf("error closing ndjson: %w", err)
+		}
+
 		return nil
 	})
 

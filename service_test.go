@@ -178,7 +178,7 @@ func TestServiceShutdown(t *testing.T) {
 				ndjson: ndjson,
 			}
 
-			gotErr := service.Shutdown()
+			gotErr := service.Shutdown(context.Background())
 
 			if tt.wantError {
 				assert.Error(t, gotErr)

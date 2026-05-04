@@ -66,13 +66,15 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	handler.shutdown()
-
 	// Graceful shutdown
 	if err := server.Shutdown(ctx); err != nil {
 		logger.Info("graceful shutdown failed", "error", err)
 		if err := server.Close(); err != nil {
 			logger.Info("forced close failed", "error", err)
 		}
+	}
+
+	if err := handler.shutdown(ctx); err != nil {
+		logger.Error("error shutting down handler", "error", err)
 	}
 }

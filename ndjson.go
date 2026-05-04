@@ -13,7 +13,7 @@ import (
 
 type NDJSONInterface interface {
 	AddEvent(event *Event)
-	Close()
+	Close(ctx context.Context) error
 }
 
 type NDJSONTenant struct {
@@ -25,8 +25,6 @@ type NDJSONTenant struct {
 }
 
 type NDJSON struct {
-	ctx           context.Context
-	cancel        context.CancelFunc
 	NDJSONTenant  map[string]*NDJSONTenant
 	bufferSize    int
 	ch            chan *Event
@@ -35,14 +33,11 @@ type NDJSON struct {
 	flushInterval time.Duration
 	flushWorkers  int
 	locker        sync.Mutex
+	done          chan struct{}
 }
 
 func NewNDJSON(logger *slog.Logger) *NDJSON {
-	ctx, cancel := context.WithCancel(context.Background())
-
 	ndjson := &NDJSON{
-		ctx:           ctx,
-		cancel:        cancel,
 		logger:        logger,
 		path:          "/data/analytical/",
 		ch:            make(chan *Event, 1000),
@@ -51,6 +46,7 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 		flushInterval: 5 * time.Second,
 		flushWorkers:  5,
 		locker:        sync.Mutex{},
+		done:          make(chan struct{}),
 	}
 
 	go ndjson.process()
@@ -64,16 +60,13 @@ func (nd *NDJSON) AddEvent(event *Event) {
 
 func (nd *NDJSON) process() {
 	nd.logger.Info("Starting ndjson process")
+	defer close(nd.done) // means process ended with all events processed
 
 	ticker := time.NewTicker(nd.flushInterval)
 	defer ticker.Stop()
 
 	for {
 		select {
-		case <-nd.ctx.Done():
-			nd.flush()
-			nd.closeFiles()
-			return
 		case event, ok := <-nd.ch:
 			if !ok {
 				nd.logger.Info("No event in the channel")
@@ -117,9 +110,11 @@ func (nd *NDJSON) flush() {
 		go nd.flushWorker(hour, ndjsonTenantChannel)
 	}
 
+	nd.locker.Lock()
 	for _, ndjsonTenant := range nd.NDJSONTenant {
 		ndjsonTenantChannel <- ndjsonTenant
 	}
+	nd.locker.Unlock()
 
 	close(ndjsonTenantChannel)
 }
@@ -202,9 +197,21 @@ func (nd *NDJSON) rotate(hour string, tenantID string) {
 	nd.locker.Unlock()
 }
 
-func (nd *NDJSON) Close() {
+func (nd *NDJSON) Close(ctx context.Context) error {
 	nd.logger.Info("Closing NDJSON")
 
+	// close event channel
 	close(nd.ch)
-	nd.cancel()
+
+	// nd.done --> process finished with all nd.ch processed
+	// ctx.Done() --> deadline exceeded
+	// TODO: what to do if process take longer than the deadline?
+	select {
+	case <-nd.done:
+		nd.logger.Info("All events from nd.ch were processed")
+		return nil
+	case <-ctx.Done():
+		nd.logger.Info("Deadline reached before processing all events")
+		return ctx.Err()
+	}
 }
