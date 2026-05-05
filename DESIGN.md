@@ -26,12 +26,15 @@ If one tenant produces 10x the volume of all others, I would enforce isolation i
 
 1. **Per-tenant quotas and fairness at ingestion.**  
    Use hierarchical token buckets: a global budget to protect shared infrastructure, plus strict per-tenant budgets for steady rate and burst. Add separate limits for write-heavy endpoints (batch) and other endpoints. If needed, additional limit groups can be used, such as batch/write/read. Return `429` with `Retry-After` and publish tenant-specific rejection metrics.  
+
    **Failure mode:** if limits are static, a large tenant can still create oscillation (accept/reject loops) and hurt p99 latency for smaller tenants during burst edges. Mitigation is adaptive quotas with floor guarantees for long-tail tenants.
 
 2. **Per-tenant Bigtable keyspace sharding.**  
    Keep tenant prefix for isolation, but shard inside tenant: `<tenant_id>#<bucket>#<reverse_ts>#<event_id>`, where `bucket` is hash-based and sized by tenant tier (for example 00-1F). Heavy tenants get more buckets to spread writes across tablets; normal tenants keep fewer buckets to reduce read fan-out. Run periodic hotspot detection and automatic bucket expansion for tenants crossing thresholds. The use of `reverse_ts` is preferred to keep the most recent data first.
+
    **Failure mode:** over-sharding increases read amplification and cost for tenant scans; under-sharding causes tablet hotspots and write throttling. Mitigation is controlled resharding with dual-write migration windows.
 
 3. **Per-tenant BigQuery cost attribution and hard budget controls.**  
-   Stamp every row/job with `tenant_id`, `pipeline`, and `environment` labels. Partition by event date, cluster by `tenant_id`, and use reservations or slot commitments with quota guardrails per workload class. Define monthly tenant cost caps and downgrade policy (for example, move non-critical aggregates from near-real-time to hourly) when spend thresholds are crossed.  
+   Stamp every row/job with `tenant_id`, `pipeline`, and `environment` labels. Partition by event date, cluster by `tenant_id`, and use reservations or slot commitments with quota guardrails per workload class. Define monthly tenant cost caps and downgrade policy (for example, move non-critical aggregates from near-real-time to hourly) when spend thresholds are crossed. 
+    
    **Failure mode:** accurate attribution without enforcement only gives visibility, not protection. If budgets are soft, one tenant can consume most slots and delay everyone else. Mitigation is policy-as-code with automatic throttling and workload shedding.
