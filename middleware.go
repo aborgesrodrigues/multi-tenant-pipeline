@@ -47,6 +47,9 @@ func rateLimitMiddleware(limiter *TenantLimiter, next http.Handler) http.Handler
 
 		allowed, retryAfter := limiter.Allow(tenantID)
 		if !allowed {
+			// increase counter
+			RateLimitRejections.WithLabelValues(tenantID).Inc()
+
 			seconds := int(retryAfter.Seconds())
 			if seconds <= 0 {
 				seconds = 1

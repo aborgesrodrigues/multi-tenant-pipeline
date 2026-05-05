@@ -136,6 +136,9 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// update metric
+	AnalyticalFlushBatchSize.Observe(float64(eventsSize))
+
 	// create an entry for each event_id
 	results := make([]ResponseEvent, eventsSize)
 	for i, event := range eventsBatch.Events {

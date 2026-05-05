@@ -34,26 +34,26 @@ var (
 	)
 
 	// rate_limit_rejections_total{tenant}
-	// RateLimitRejections = prometheus.NewCounterVec(
-	// 	prometheus.CounterOpts{
-	// 		Namespace: "app",
-	// 		Subsystem: "rate_limit",
-	// 		Name:      "rejections_total",
-	// 		Help:      "Total number of rate limit rejections.",
-	// 	},
-	// 	[]string{"tenant"},
-	// )
+	RateLimitRejections = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "app",
+			Subsystem: "rate_limit",
+			Name:      "rejections_total",
+			Help:      "Total number of rate limit rejections.",
+		},
+		[]string{"tenant"},
+	)
 
 	// analytical_flush_batch_size
-	// AnalyticalFlushBatchSize = prometheus.NewHistogram(
-	// 	prometheus.HistogramOpts{
-	// 		Namespace: "app",
-	// 		Subsystem: "analytical",
-	// 		Name:      "flush_batch_size",
-	// 		Help:      "Batch size when flushing analytical events.",
-	// 		Buckets:   prometheus.LinearBuckets(10, 10, 10),
-	// 	},
-	// )
+	AnalyticalFlushBatchSize = prometheus.NewHistogram(
+		prometheus.HistogramOpts{
+			Namespace: "app",
+			Subsystem: "analytical",
+			Name:      "flush_batch_size",
+			Help:      "Batch size when flushing analytical events.",
+			Buckets:   prometheus.LinearBuckets(10, 10, 10),
+		},
+	)
 
 	// dropped_duplicates_total{tenant}
 	DroppedDuplicates = prometheus.NewCounterVec(
@@ -71,8 +71,8 @@ func RegisterMetrics() {
 	prometheus.MustRegister(
 		IngestEventsTotal,
 		IngestRequestDuration,
-		// RateLimitRejections,
-		// AnalyticalFlushBatchSize,
+		RateLimitRejections,
+		AnalyticalFlushBatchSize,
 		DroppedDuplicates,
 	)
 }
