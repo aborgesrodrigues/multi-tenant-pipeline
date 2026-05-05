@@ -13,10 +13,8 @@ func TestTenantLimiter(t *testing.T) {
 	const (
 		tenantID   = "tenant-concurrent"
 		burst      = 25
-		rate       = 0.001
+		rate       = 5
 		goroutines = 500
-		maxRefill  = 1
-		maxAllowed = burst + maxRefill
 	)
 
 	limiter := NewTenantLimiter(rate, burst)
@@ -38,8 +36,7 @@ func TestTenantLimiter(t *testing.T) {
 	wg.Wait()
 
 	allowedCount := int(atomic.LoadInt64(&allowed))
-	assert.LessOrEqual(t, allowedCount, maxAllowed, "allowed requests should not exceed burst under concurrent load")
-	assert.GreaterOrEqual(t, allowedCount, 1, "at least one request should be allowed")
+	assert.Equal(t, allowedCount, burst, "allowed requests should not exceed burst under concurrent load")
 
 	limiter.locker.RLock()
 	assert.Len(t, limiter.buckets, 1, "only one bucket should exist for the tenant")
@@ -52,7 +49,6 @@ func TestTenantLimiter(t *testing.T) {
 	lastRefill := bucket.lastRefill
 	bucket.mu.Unlock()
 
-	assert.GreaterOrEqual(t, tokens, float64(0))
-	assert.LessOrEqual(t, tokens, float64(burst))
+	assert.Equal(t, int(tokens), 0)
 	assert.WithinDuration(t, time.Now(), lastRefill, time.Second)
 }
