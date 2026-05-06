@@ -87,7 +87,7 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 func (s *Service) Shutdown(ctx context.Context) error {
 	var g errgroup.Group
 	g.Go(func() error {
-		if err := s.db.Close(); err != nil {
+		if err := s.db.Close(ctx); err != nil {
 			return fmt.Errorf("error closing db: %w", err)
 		}
 

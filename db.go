@@ -21,7 +21,7 @@ type DB struct {
 type DBInterface interface {
 	Health(ctx context.Context) error
 	AddEvent(ctx context.Context, event *Event) error
-	Close() error
+	Close(ctx context.Context) error
 }
 
 func NewDB(logger *slog.Logger) (*DB, error) {
@@ -76,7 +76,12 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	return nil
 }
 
-func (d *DB) Close() error {
-	d.logger.Info("Closing database")
-	return d.db.Close()
+func (d *DB) Close(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		d.logger.Info("Closing database")
+
+		// shutdown cancelled/timed out externally
+		return d.db.Close()
+	}
 }
