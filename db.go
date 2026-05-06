@@ -3,14 +3,15 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
-	"time"
 
-	"github.com/google/uuid"
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
+
+var errDuplicatedEvent = errors.New("error inserting duplicated event")
 
 type DB struct {
 	logger *slog.Logger
@@ -19,7 +20,6 @@ type DB struct {
 
 type DBInterface interface {
 	Health(ctx context.Context) error
-	HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, error)
 	AddEvent(ctx context.Context, event *Event) error
 	Close() error
 }
@@ -53,29 +53,6 @@ func (d *DB) Health(ctx context.Context) error {
 	return nil
 }
 
-func (d *DB) HasEventLast24h(ctx context.Context, eventID uuid.UUID) (*bool, error) {
-	twentyFourHoursAgo := time.Now().Add(-24 * time.Hour)
-
-	var exists bool
-	err := d.db.QueryRowContext(
-		ctx,
-		`	
-			SELECT EXISTS(
-				SELECT 1
-				FROM public.event
-				WHERE event_id = $1
-					AND ocurred_at > $2	
-			)`,
-		eventID, twentyFourHoursAgo,
-	).Scan(&exists)
-
-	if err != nil {
-		return nil, fmt.Errorf("error when checking for event in DB.GetEventLast24h query: %w", err)
-	}
-
-	return &exists, nil
-}
-
 func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	_, err := d.db.ExecContext(
 		ctx,
@@ -88,6 +65,11 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	)
 
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" { // 23505 related to duplicated event
+			return errDuplicatedEvent
+		}
+
 		return fmt.Errorf("error executing DB.AddEvent insert query: %w", err)
 	}
 

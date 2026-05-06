@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -41,20 +42,6 @@ func (s *Service) Health(ctx context.Context) error {
 func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	correlationID := ctx.Value(correlationIDKey)
 
-	// search for same event_id for the last 24h
-	hasEventLast24h, err := s.db.HasEventLast24h(ctx, event.EventID)
-	if err != nil {
-		return fmt.Errorf("error checking event_id in the last 24 hours: %w", err)
-	}
-
-	if *hasEventLast24h {
-		//add metric
-		DroppedDuplicates.WithLabelValues(event.TenantID).Inc()
-
-		s.logger.WarnContext(ctx, "Duplicated event_id", correlationIDKey, correlationID, "event_id", event.EventID)
-		return nil
-	}
-
 	event.CorrelationID = correlationID.(string)
 
 	// set schema version if not passed
@@ -67,6 +54,15 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 
 	g.Go(func() error {
 		if err := s.db.AddEvent(ctx, event); err != nil {
+			// if duplicated increment metric
+			if errors.Is(err, errDuplicatedEvent) {
+				s.logger.WarnContext(ctx, "Duplicated event_id", correlationIDKey, correlationID, "event_id", event.EventID)
+
+				DroppedDuplicates.WithLabelValues(event.TenantID).Inc()
+
+				return nil
+			}
+
 			return fmt.Errorf("error calling db.AddEvent: %w", err)
 		}
 
