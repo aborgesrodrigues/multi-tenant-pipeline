@@ -65,7 +65,7 @@ func TestServiceAddEvent(t *testing.T) {
 	t.Run("fail_duplicate", func(t *testing.T) {
 		ndjson := &mockNDJSON{}
 		db := &mockDB{
-			hasEventLast24hErr: errors.New("query failed"),
+			addEventErr: errors.New("query failed"),
 		}
 
 		service := &Service{
@@ -75,19 +75,19 @@ func TestServiceAddEvent(t *testing.T) {
 		}
 
 		event := newTestEvent(pageViewEventType)
-		err := service.AddEvent(context.Background(), &event)
+		err := service.AddEvent(ctx, &event)
 
 		assert.Error(t, err)
-		assert.Contains(t, err.Error(), "error checking event_id in the last 24 hours")
-		assert.Equal(t, 0, ndjson.addEventCalls)
-		assert.Equal(t, 0, db.addEventCalls)
+		assert.Contains(t, err.Error(), "error calling db.AddEvent")
+		assert.Equal(t, 1, ndjson.addEventCalls)
+		assert.Equal(t, 1, db.addEventCalls)
 	})
 
 	t.Run("success_skips_duplicates", func(t *testing.T) {
 		resetMetrics()
 
 		db := &mockDB{
-			hasEventLast24h: true,
+			addEventErr: errDuplicatedEvent,
 		}
 		ndjson := &mockNDJSON{}
 		service := &Service{
@@ -100,8 +100,8 @@ func TestServiceAddEvent(t *testing.T) {
 		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
-		assert.Equal(t, 0, db.addEventCalls)
-		assert.Equal(t, 0, ndjson.addEventCalls)
+		assert.Equal(t, 1, db.addEventCalls)
+		assert.Equal(t, 1, ndjson.addEventCalls)
 		assert.Equal(t, testutil.ToFloat64(DroppedDuplicates.WithLabelValues(event.TenantID)), 1.0)
 	})
 
