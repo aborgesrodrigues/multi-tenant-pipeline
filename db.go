@@ -77,11 +77,10 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 }
 
 func (d *DB) Close(ctx context.Context) error {
-	select {
-	case <-ctx.Done():
-		d.logger.Info("Closing database")
+	<-ctx.Done()
 
-		// shutdown cancelled/timed out externally
-		return d.db.Close()
-	}
+	d.logger.Info("Closing database")
+
+	// shutdown cancelled/timed out externally
+	return d.db.Close()
 }
