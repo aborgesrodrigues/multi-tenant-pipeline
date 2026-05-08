@@ -66,7 +66,7 @@ func (m *mockDB) AddEvent(_ context.Context, event *Event) error {
 	return m.addEventErr
 }
 
-func (m *mockDB) Close() error {
+func (m *mockDB) Close(_ context.Context) error {
 	return m.closeErr
 }
 
