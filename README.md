@@ -96,10 +96,6 @@ make stop
 make test
 ```
 
-## Not implemented yet
-
-- Integration tests
-
 ## Use of AI
 
 I used AI to help design approaches related to Bigtable and BigQuery, as I am not familiar with them.
