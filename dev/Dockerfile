@@ -7,7 +7,7 @@ COPY go.mod go.sum /
 RUN go mod download
 
 COPY . .
-RUN CGO_ENABLED=0 GOOS=linux go build -o server .
+RUN CGO_ENABLED=0 GOOS=linux go build -o server ./cmd
 
 # Must match the alpine version used in the builder stage for Dynatrace
 # to instrument correctly.

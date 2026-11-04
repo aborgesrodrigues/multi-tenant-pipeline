@@ -1,18 +1,18 @@
 .PHONY: stop
 stop:
-	podman-compose down
+	podman-compose -f dev/docker-compose.yml down
 
 .PHONY: start
 start:
-	podman-compose up -f dev/docker-compose.yml -d --build
+	podman-compose -f dev/docker-compose.yml up -d --build
 
 .PHONY: support
 support:
-	podman-compose up -f dev/docker-compose.yml -d db prometheus
+	podman-compose -f dev/docker-compose.yml up -d db prometheus
 
 .PHONY: build
 build:
-	podman build -t multi-tenant-pipeline -f Dockerfile .
+	podman build -t multi-tenant-pipeline -f ./dev/Dockerfile .
 
 .PHONY: test
 test:
