@@ -1,4 +1,4 @@
-package main
+package dao
 
 import (
 	"context"
@@ -8,19 +8,20 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
 	"github.com/lib/pq"
 )
 
-var errDuplicatedEvent = errors.New("error inserting duplicated event")
+var ErrDuplicatedEvent = errors.New("error inserting duplicated event")
 
 type DB struct {
 	logger *slog.Logger
-	db     *sql.DB
+	DB     *sql.DB
 }
 
 type DBInterface interface {
 	Health(ctx context.Context) error
-	AddEvent(ctx context.Context, event *Event) error
+	AddEvent(ctx context.Context, event *common.Event) error
 	Close(ctx context.Context) error
 }
 
@@ -41,20 +42,20 @@ func NewDB(logger *slog.Logger) (*DB, error) {
 
 	return &DB{
 		logger: logger,
-		db:     db,
+		DB:     db,
 	}, nil
 }
 
 func (d *DB) Health(ctx context.Context) error {
-	if err := d.db.PingContext(ctx); err != nil {
+	if err := d.DB.PingContext(ctx); err != nil {
 		return fmt.Errorf("database ping failed: %w", err)
 	}
 
 	return nil
 }
 
-func (d *DB) AddEvent(ctx context.Context, event *Event) error {
-	_, err := d.db.ExecContext(
+func (d *DB) AddEvent(ctx context.Context, event *common.Event) error {
+	_, err := d.DB.ExecContext(
 		ctx,
 		`	
 			INSERT INTO public.event(event_id, tenant_id, user_id, session_id, event_type, properties, ocurred_at, schema_version, device_id, correlation_id)
@@ -67,7 +68,7 @@ func (d *DB) AddEvent(ctx context.Context, event *Event) error {
 	if err != nil {
 		var pqErr *pq.Error
 		if errors.As(err, &pqErr) && pqErr.Code == "23505" { // 23505 related to duplicated event
-			return errDuplicatedEvent
+			return ErrDuplicatedEvent
 		}
 
 		return fmt.Errorf("error executing DB.AddEvent insert query: %w", err)
@@ -82,5 +83,5 @@ func (d *DB) Close(ctx context.Context) error {
 	d.logger.Info("Closing database")
 
 	// shutdown cancelled/timed out externally
-	return d.db.Close()
+	return d.DB.Close()
 }

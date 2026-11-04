@@ -1,4 +1,4 @@
-package main
+package utils
 
 import (
 	"context"
@@ -9,9 +9,9 @@ import (
 	"github.com/google/uuid"
 )
 
-const correlationIDKey string = "correlationID"
+const CorrelationIDKey string = "correlationID"
 
-func correlationMiddleware(next http.Handler) http.Handler {
+func CorrelationMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		correlationID := r.Header.Get("X-Request-ID")
 
@@ -19,13 +19,13 @@ func correlationMiddleware(next http.Handler) http.Handler {
 			correlationID = uuid.NewString()
 		}
 
-		ctx := context.WithValue(r.Context(), correlationIDKey, correlationID)
+		ctx := context.WithValue(r.Context(), CorrelationIDKey, correlationID)
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
-func durationMetricMiddleware(next http.Handler) http.Handler {
+func DurationMetricMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 
@@ -37,7 +37,7 @@ func durationMetricMiddleware(next http.Handler) http.Handler {
 	})
 }
 
-func rateLimitMiddleware(limiter *TenantLimiter, next http.Handler) http.Handler {
+func RateLimitMiddleware(limiter *TenantLimiter, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		tenantID := r.Header.Get("X-Tenant-ID")
 		if tenantID == "" {

@@ -1,10 +1,13 @@
-package main
+package service
 
 import (
 	"context"
 	"errors"
 	"testing"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/dao"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 )
@@ -27,9 +30,9 @@ func TestServiceHealth(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			service := &Service{
-				logger: testLogger(),
-				db: &mockDB{
-					healthErr: tt.dbError,
+				logger: utils.GetTestLogger(),
+				db: &dao.MockDB{
+					HealthErr: tt.dbError,
 				},
 			}
 
@@ -41,103 +44,98 @@ func TestServiceHealth(t *testing.T) {
 }
 
 func TestServiceAddEvent(t *testing.T) {
-	ctx := context.WithValue(context.Background(), correlationIDKey, "some_key")
+	ctx := context.WithValue(context.Background(), utils.CorrelationIDKey, "some_key")
 	t.Run("sucess", func(t *testing.T) {
-		ndjson := &mockNDJSON{}
-		db := &mockDB{
-			hasEventLast24hErr: nil,
-		}
+		ndjson := &MockNDJSON{}
+		db := &dao.MockDB{}
 
 		service := &Service{
-			logger: testLogger(),
+			logger: utils.GetTestLogger(),
 			db:     db,
 			ndjson: ndjson,
 		}
 
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
 		assert.Equal(t, 1, ndjson.addEventCalls)
-		assert.Equal(t, 1, db.addEventCalls)
+		assert.Equal(t, 1, db.AddEventCalls)
 	})
 
 	t.Run("fail_duplicate", func(t *testing.T) {
-		ndjson := &mockNDJSON{}
-		db := &mockDB{
-			addEventErr: errors.New("query failed"),
+		ndjson := &MockNDJSON{}
+		db := &dao.MockDB{
+			AddEventErr: errors.New("query failed"),
 		}
 
 		service := &Service{
-			logger: testLogger(),
+			logger: utils.GetTestLogger(),
 			db:     db,
 			ndjson: ndjson,
 		}
 
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		err := service.AddEvent(ctx, &event)
 
 		assert.Error(t, err)
 		assert.Contains(t, err.Error(), "error calling db.AddEvent")
 		assert.Equal(t, 1, ndjson.addEventCalls)
-		assert.Equal(t, 1, db.addEventCalls)
+		assert.Equal(t, 1, db.AddEventCalls)
 	})
 
 	t.Run("success_skips_duplicates", func(t *testing.T) {
-		resetMetrics()
+		utils.ResetMetrics()
 
-		db := &mockDB{
-			addEventErr: errDuplicatedEvent,
+		db := &dao.MockDB{
+			AddEventErr: dao.ErrDuplicatedEvent,
 		}
-		ndjson := &mockNDJSON{}
+		ndjson := &MockNDJSON{}
 		service := &Service{
-			logger: testLogger(),
+			logger: utils.GetTestLogger(),
 			db:     db,
 			ndjson: ndjson,
 		}
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 
 		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
-		assert.Equal(t, 1, db.addEventCalls)
+		assert.Equal(t, 1, db.AddEventCalls)
 		assert.Equal(t, 1, ndjson.addEventCalls)
-		assert.Equal(t, testutil.ToFloat64(DroppedDuplicates.WithLabelValues(event.TenantID)), 1.0)
+		assert.Equal(t, testutil.ToFloat64(utils.DroppedDuplicates.WithLabelValues(event.TenantID)), 1.0)
 	})
 
 	t.Run("success_missing_schema_version", func(t *testing.T) {
-		db := &mockDB{
-			hasEventLast24h: false,
-		}
-		ndjson := &mockNDJSON{}
+		db := &dao.MockDB{}
+		ndjson := &MockNDJSON{}
 		service := &Service{
-			logger: testLogger(),
+			logger: utils.GetTestLogger(),
 			db:     db,
 			ndjson: ndjson,
 		}
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 
 		err := service.AddEvent(ctx, &event)
 
 		assert.NoError(t, err)
-		assert.Equal(t, db.addEventCalls, 1)
+		assert.Equal(t, db.AddEventCalls, 1)
 		assert.Equal(t, 1, ndjson.addEventCalls)
 		assert.Equal(t, "some_key", ndjson.lastAddEventArgument.CorrelationID)
-		assert.Equal(t, db.lastAddEventArgument.SchemaVersion, v1SchemaType)
-		assert.Equal(t, ndjson.lastAddEventArgument.SchemaVersion, v1SchemaType)
+		assert.Equal(t, db.LastAddEventArgument.SchemaVersion, common.V1SchemaType)
+		assert.Equal(t, ndjson.lastAddEventArgument.SchemaVersion, common.V1SchemaType)
 	})
 
 	t.Run("fail_db_insert", func(t *testing.T) {
-		ndjson := &mockNDJSON{}
+		ndjson := &MockNDJSON{}
 		service := &Service{
-			logger: testLogger(),
-			db: &mockDB{
-				hasEventLast24h: false,
-				addEventErr:     errors.New("insert failed"),
+			logger: utils.GetTestLogger(),
+			db: &dao.MockDB{
+				AddEventErr: errors.New("insert failed"),
 			},
 			ndjson: ndjson,
 		}
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 
 		err := service.AddEvent(ctx, &event)
 
@@ -169,11 +167,11 @@ func TestServiceShutdown(t *testing.T) {
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			ndjson := &mockNDJSON{}
+			ndjson := &MockNDJSON{}
 			service := &Service{
-				logger: testLogger(),
-				db: &mockDB{
-					closeErr: tt.dbErr,
+				logger: utils.GetTestLogger(),
+				db: &dao.MockDB{
+					CloseErr: tt.dbErr,
 				},
 				ndjson: ndjson,
 			}

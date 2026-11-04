@@ -1,4 +1,4 @@
-package main
+package service
 
 import (
 	"encoding/json"
@@ -8,16 +8,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestNDJSONAddEvent(t *testing.T) {
 	nd := &NDJSON{
-		ch: make(chan *Event, 1),
+		ch: make(chan *common.Event, 1),
 	}
 
-	event := newTestEvent(pageViewEventType)
+	event := utils.NewTestEvent(common.PageViewEventType)
 	nd.AddEvent(&event)
 
 	got := <-nd.ch
@@ -32,20 +34,20 @@ func TestNDJSONFlush(t *testing.T) {
 	tenantData := make(map[string]*NDJSONTenant, len(tenants))
 
 	for _, tenantID := range tenants {
-		event1 := newTestEvent(pageViewEventType)
-		event2 := newTestEvent(purchaseEventType)
+		event1 := utils.NewTestEvent(common.PageViewEventType)
+		event2 := utils.NewTestEvent(common.PurchaseEventType)
 		event1.TenantID = tenantID
 		event2.TenantID = tenantID
 
 		expectedIDsByTenant[tenantID] = []uuid.UUID{event1.EventID, event2.EventID}
 		tenantData[tenantID] = &NDJSONTenant{
 			tenantID: tenantID,
-			buffer:   []*Event{&event1, &event2},
+			buffer:   []*common.Event{&event1, &event2},
 		}
 	}
 
 	nd := &NDJSON{
-		logger:       testLogger(),
+		logger:       utils.GetTestLogger(),
 		path:         tmpDir,
 		NDJSONTenant: tenantData,
 		flushWorkers: 3,
@@ -89,7 +91,7 @@ func TestNDJSONFlush(t *testing.T) {
 
 		var actualIDs []uuid.UUID
 		for _, line := range lines {
-			var evt Event
+			var evt common.Event
 			err := json.Unmarshal([]byte(line), &evt)
 			assert.NoError(t, err)
 			actualIDs = append(actualIDs, evt.EventID)
@@ -105,12 +107,12 @@ func TestNDJSONRotateAndCloseFiles(t *testing.T) {
 	tenantID := "tenant-rotate"
 
 	nd := &NDJSON{
-		logger: testLogger(),
+		logger: utils.GetTestLogger(),
 		path:   tmpDir,
 		NDJSONTenant: map[string]*NDJSONTenant{
 			tenantID: {
 				tenantID: tenantID,
-				buffer:   make([]*Event, 0),
+				buffer:   make([]*common.Event, 0),
 			},
 		},
 		flushWorkers: 1,

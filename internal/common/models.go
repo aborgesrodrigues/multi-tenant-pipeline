@@ -1,4 +1,4 @@
-package main
+package common
 
 import (
 	"time"
@@ -10,15 +10,15 @@ type SchemaVersionType string
 type EventType string
 
 const (
-	pageViewEventType     = EventType("page_view")
-	productClickEventType = EventType("product_click")
-	addToCartEventType    = EventType("add_to_cart")
-	purchaseEventType     = EventType("purchase")
+	PageViewEventType     = EventType("page_view")
+	ProductClickEventType = EventType("product_click")
+	AddToCartEventType    = EventType("add_to_cart")
+	PurchaseEventType     = EventType("purchase")
 )
 
 const (
-	v1SchemaType = SchemaVersionType("v1")
-	v2SchemaType = SchemaVersionType("v2")
+	V1SchemaType = SchemaVersionType("v1")
+	V2SchemaType = SchemaVersionType("v2")
 )
 
 type Event struct {
@@ -35,9 +35,9 @@ type Event struct {
 	DeviceID      *string           `json:"device_id,omitempty"`
 }
 
-func (e *Event) getSchemaVersion() SchemaVersionType {
+func (e *Event) GetSchemaVersion() SchemaVersionType {
 	if e.SchemaVersion == "" {
-		return v1SchemaType
+		return V1SchemaType
 	}
 
 	return e.SchemaVersion

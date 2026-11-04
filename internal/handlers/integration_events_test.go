@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"bytes"
@@ -11,11 +11,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/dao"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/service"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
-func setupPostgresIntegrationDB(t *testing.T) *DB {
+func setupPostgresIntegrationDB(t *testing.T) *dao.DB {
 	t.Helper()
 
 	ctx := context.Background()
@@ -46,12 +50,12 @@ func setupPostgresIntegrationDB(t *testing.T) *DB {
 	t.Setenv("POSTGRES_DB", "events")
 	t.Setenv("POSTGRES_PORT", mappedPort.Port())
 
-	db, err := NewDB(testLogger())
+	db, err := dao.NewDB(utils.GetTestLogger())
 	if err != nil {
 		t.Fatalf("error creating DB: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = db.db.Close()
+		_ = db.DB.Close()
 	})
 
 	if !assert.Eventually(t, func() bool {
@@ -75,7 +79,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 	assert.NoError(t, err)
 
 	for range 10 {
-		_, err = db.db.ExecContext(ctx, string(sqlFile))
+		_, err = db.DB.ExecContext(ctx, string(sqlFile))
 		if err == nil {
 			break
 		}
@@ -83,28 +87,25 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 	}
 	assert.NoError(t, err)
 
-	service := &Service{
-		logger: testLogger(),
-		db:     db,
-		ndjson: &mockNDJSON{},
-	}
+	service := service.NewMockService(utils.GetTestLogger(), db, &service.MockNDJSON{})
+
 	handler := &Handler{
-		logger:  testLogger(),
+		logger:  utils.GetTestLogger(),
 		service: service,
 	}
 
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /v1/events", handler.addEvent)
+	mux.HandleFunc("POST /v1/events", handler.AddEvent)
 
-	middlewareMux := durationMetricMiddleware(
-		rateLimitMiddleware(
-			NewTenantLimiter(1000, 2000),
-			correlationMiddleware(mux),
+	middlewareMux := utils.DurationMetricMiddleware(
+		utils.RateLimitMiddleware(
+			utils.NewTenantLimiter(1000, 2000),
+			utils.CorrelationMiddleware(mux),
 		),
 	)
 
 	t.Run("success_persists_event", func(t *testing.T) {
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		payload, err := json.Marshal(event)
 		if err != nil {
 			t.Fatalf("error marshalling event: %v", err)
@@ -132,7 +133,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 			storedCorrelationID string
 		)
 
-		err = db.db.QueryRowContext(
+		err = db.DB.QueryRowContext(
 			ctx,
 			`
 			SELECT
@@ -171,13 +172,13 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 		assert.Equal(t, string(event.EventType), storedEventType)
 		assert.Equal(t, `{"source":"test"}`, storedProperties)
 		assert.WithinDuration(t, event.OccurredAt.UTC(), storedOccurredAt.UTC(), time.Second)
-		assert.Equal(t, string(v1SchemaType), storedSchemaVersion)
+		assert.Equal(t, string(common.V1SchemaType), storedSchemaVersion)
 		assert.False(t, storedDeviceID.Valid)
 		assert.Equal(t, "integration-request-id", storedCorrelationID)
 	})
 
 	t.Run("duplicate_event_id_returns_ok_and_keeps_single_row", func(t *testing.T) {
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		payload, err := json.Marshal(event)
 		if err != nil {
 			t.Fatalf("error marshalling event: %v", err)
@@ -199,7 +200,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 		assert.Equal(t, http.StatusOK, secondRecorder.Code)
 
 		var count int
-		err = db.db.QueryRowContext(
+		err = db.DB.QueryRowContext(
 			ctx,
 			`SELECT COUNT(*) FROM public.event WHERE event_id = $1`,
 			event.EventID,

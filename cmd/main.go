@@ -8,14 +8,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/handlers"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 func main() {
-	RegisterMetrics()
-	logger := NewLogger()
+	utils.RegisterMetrics()
+	logger := utils.NewLogger()
 
-	handler, err := NewHandler(logger)
+	handler, err := handlers.NewHandler(logger)
 	if err != nil {
 		logger.Error("error instantiating handler", "error", err)
 		panic("error instantiating handler")
@@ -23,18 +25,18 @@ func main() {
 
 	// add routes
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /v1/health", handler.health)
-	mux.HandleFunc("POST /v1/events", handler.addEvent)
-	mux.HandleFunc("POST /v1/events/batch", handler.addEventBatch)
+	mux.HandleFunc("GET /v1/health", handler.Health)
+	mux.HandleFunc("POST /v1/events", handler.AddEvent)
+	mux.HandleFunc("POST /v1/events/batch", handler.AddEventBatch)
 	mux.Handle("/metrics", promhttp.Handler())
 
-	limiter := NewTenantLimiter(1000, 2000)
+	limiter := utils.NewTenantLimiter(1000, 2000)
 
 	// set middlewares
-	middlewareMux := durationMetricMiddleware(
-		rateLimitMiddleware(
+	middlewareMux := utils.DurationMetricMiddleware(
+		utils.RateLimitMiddleware(
 			limiter,
-			correlationMiddleware(mux),
+			utils.CorrelationMiddleware(mux),
 		),
 	)
 
@@ -74,7 +76,7 @@ func main() {
 		}
 	}
 
-	if err := handler.shutdown(ctx); err != nil {
+	if err := handler.Shutdown(ctx); err != nil {
 		logger.Error("error shutting down handler", "error", err)
 	}
 }

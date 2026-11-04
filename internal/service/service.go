@@ -1,4 +1,4 @@
-package main
+package service
 
 import (
 	"context"
@@ -6,23 +6,26 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	db "github.com/aborgesrodrigues/multi-tenant-pipeline/internal/dao"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"golang.org/x/sync/errgroup"
 )
 
 type Service struct {
 	logger *slog.Logger
-	db     DBInterface
+	db     db.DBInterface
 	ndjson NDJSONInterface
 }
 
 type SVCInterface interface {
 	Health(ctx context.Context) error
-	AddEvent(ctx context.Context, event *Event) error
+	AddEvent(ctx context.Context, event *common.Event) error
 	Shutdown(ctx context.Context) error
 }
 
 func NewService(logger *slog.Logger) (*Service, error) {
-	db, err := NewDB(logger)
+	db, err := db.NewDB(logger)
 
 	if err != nil {
 		return nil, fmt.Errorf("error instantiating DB: %w", err)
@@ -39,14 +42,14 @@ func (s *Service) Health(ctx context.Context) error {
 	return s.db.Health(ctx)
 }
 
-func (s *Service) AddEvent(ctx context.Context, event *Event) error {
-	correlationID := ctx.Value(correlationIDKey)
+func (s *Service) AddEvent(ctx context.Context, event *common.Event) error {
+	correlationID := ctx.Value(utils.CorrelationIDKey)
 
 	event.CorrelationID = correlationID.(string)
 
 	// set schema version if not passed
 	if event.SchemaVersion == "" {
-		event.SchemaVersion = v1SchemaType
+		event.SchemaVersion = common.V1SchemaType
 	}
 
 	// save event
@@ -55,10 +58,10 @@ func (s *Service) AddEvent(ctx context.Context, event *Event) error {
 	g.Go(func() error {
 		if err := s.db.AddEvent(ctx, event); err != nil {
 			// if duplicated increment metric
-			if errors.Is(err, errDuplicatedEvent) {
-				s.logger.WarnContext(ctx, "Duplicated event_id", correlationIDKey, correlationID, "event_id", event.EventID)
+			if errors.Is(err, db.ErrDuplicatedEvent) {
+				s.logger.WarnContext(ctx, "Duplicated event_id", utils.CorrelationIDKey, correlationID, "event_id", event.EventID)
 
-				DroppedDuplicates.WithLabelValues(event.TenantID).Inc()
+				utils.DroppedDuplicates.WithLabelValues(event.TenantID).Inc()
 
 				return nil
 			}

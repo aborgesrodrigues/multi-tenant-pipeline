@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"context"
@@ -9,12 +9,15 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/service"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/google/uuid"
 )
 
 type Handler struct {
 	logger            *slog.Logger
-	service           SVCInterface
+	service           service.SVCInterface
 	maxEventBatchSize int
 }
 
@@ -30,7 +33,7 @@ type ResponseBatch struct {
 var errInvalidEventType = errors.New("invalid event_type value")
 
 func NewHandler(logger *slog.Logger) (*Handler, error) {
-	svc, err := NewService(logger)
+	svc, err := service.NewService(logger)
 
 	if err != nil {
 		return nil, fmt.Errorf("error instantiating service: %w", err)
@@ -43,7 +46,7 @@ func NewHandler(logger *slog.Logger) (*Handler, error) {
 	}, nil
 }
 
-func (h *Handler) health(w http.ResponseWriter, r *http.Request) {
+func (h *Handler) Health(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.Health(r.Context()); err != nil {
 		h.logger.Error("error calling health endpoint", "error", err)
 
@@ -69,32 +72,32 @@ func writeResponse(w http.ResponseWriter, status int, message any) error {
 	return nil
 }
 
-func writeResponseEvent(w http.ResponseWriter, status int, message any, event *Event) error {
+func writeResponseEvent(w http.ResponseWriter, status int, message any, event *common.Event) error {
 	// increment metric
-	IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(status)).Inc()
+	utils.IngestEventsTotal.WithLabelValues(string(event.GetSchemaVersion()), strconv.Itoa(status)).Inc()
 
 	return writeResponse(w, status, message)
 }
 
-func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
-	correlationID := r.Context().Value(correlationIDKey)
+func (h *Handler) AddEvent(w http.ResponseWriter, r *http.Request) {
+	correlationID := r.Context().Value(utils.CorrelationIDKey)
 
-	event := &Event{}
+	event := &common.Event{}
 	if err := json.NewDecoder(r.Body).Decode(event); err != nil {
-		h.logger.Error("Unable to decode request body in handler.addEvent", correlationIDKey, correlationID, "error", err)
+		h.logger.Error("Unable to decode request body in handler.addEvent", utils.CorrelationIDKey, correlationID, "error", err)
 		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
 		return
 	}
 
 	// check event type value
 	if err := validateEvent(event); err != nil {
-		h.logger.Error("Invalid event_type value", correlationIDKey, correlationID, "error", err)
+		h.logger.Error("Invalid event_type value", utils.CorrelationIDKey, correlationID, "error", err)
 		writeResponseEvent(w, http.StatusBadRequest, fmt.Sprintf("Invalid event_type value: %s", event.EventType), event)
 		return
 	}
 
 	if err := h.service.AddEvent(r.Context(), event); err != nil {
-		h.logger.Error("Error in handler.addEvent", correlationIDKey, correlationID, "error", err)
+		h.logger.Error("Error in handler.addEvent", utils.CorrelationIDKey, correlationID, "error", err)
 
 		if err := writeResponseEvent(w, http.StatusInternalServerError, "error adding event", event); err != nil {
 			h.logger.Error(err.Error())
@@ -107,9 +110,9 @@ func (h *Handler) addEvent(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func validateEvent(event *Event) error {
-	if event.EventType != pageViewEventType && event.EventType != productClickEventType &&
-		event.EventType != addToCartEventType && event.EventType != purchaseEventType {
+func validateEvent(event *common.Event) error {
+	if event.EventType != common.PageViewEventType && event.EventType != common.ProductClickEventType &&
+		event.EventType != common.AddToCartEventType && event.EventType != common.PurchaseEventType {
 
 		return errInvalidEventType
 	}
@@ -117,12 +120,12 @@ func validateEvent(event *Event) error {
 	return nil
 }
 
-func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
-	correlationID := r.Context().Value(correlationIDKey)
+func (h *Handler) AddEventBatch(w http.ResponseWriter, r *http.Request) {
+	correlationID := r.Context().Value(utils.CorrelationIDKey)
 
-	eventsBatch := &EventsBatch{}
+	eventsBatch := &common.EventsBatch{}
 	if err := json.NewDecoder(r.Body).Decode(eventsBatch); err != nil {
-		h.logger.Error("Unable to decode request body in handler.addEventBatch", correlationIDKey, correlationID, "error", err)
+		h.logger.Error("Unable to decode request body in handler.addEventBatch", utils.CorrelationIDKey, correlationID, "error", err)
 		writeResponse(w, http.StatusBadRequest, "Payload in the wrong format")
 		return
 	}
@@ -137,7 +140,7 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// update metric
-	AnalyticalFlushBatchSize.Observe(float64(eventsSize))
+	utils.AnalyticalFlushBatchSize.Observe(float64(eventsSize))
 
 	// create an entry for each event_id
 	results := make([]ResponseEvent, eventsSize)
@@ -148,7 +151,7 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := validateEvent(&event); err != nil {
 			// increment metric
-			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusBadRequest)).Inc()
+			utils.IngestEventsTotal.WithLabelValues(string(event.GetSchemaVersion()), strconv.Itoa(http.StatusBadRequest)).Inc()
 
 			results[i].StatusCode = http.StatusBadRequest
 			continue
@@ -156,13 +159,13 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 
 		if err := h.service.AddEvent(r.Context(), &event); err != nil {
 			// increment metric
-			IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusInternalServerError)).Inc()
+			utils.IngestEventsTotal.WithLabelValues(string(event.GetSchemaVersion()), strconv.Itoa(http.StatusInternalServerError)).Inc()
 
 			results[i].StatusCode = http.StatusInternalServerError
 			continue
 		}
 		// increment metric
-		IngestEventsTotal.WithLabelValues(string(event.getSchemaVersion()), strconv.Itoa(http.StatusOK)).Inc()
+		utils.IngestEventsTotal.WithLabelValues(string(event.GetSchemaVersion()), strconv.Itoa(http.StatusOK)).Inc()
 	}
 
 	if err := writeResponse(w, http.StatusOK, results); err != nil {
@@ -170,7 +173,7 @@ func (h *Handler) addEventBatch(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *Handler) shutdown(ctx context.Context) error {
+func (h *Handler) Shutdown(ctx context.Context) error {
 	h.logger.Info("shutting down services")
 	if err := h.service.Shutdown(ctx); err != nil {
 		return fmt.Errorf("error shutting down services: %w", err)

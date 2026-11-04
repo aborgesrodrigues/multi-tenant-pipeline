@@ -1,4 +1,4 @@
-package main
+package handlers
 
 import (
 	"bytes"
@@ -8,27 +8,30 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/service"
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/utils"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestValidateEvent(t *testing.T) {
-	validTypes := []EventType{
-		pageViewEventType,
-		productClickEventType,
-		addToCartEventType,
-		purchaseEventType,
+	validTypes := []common.EventType{
+		common.PageViewEventType,
+		common.ProductClickEventType,
+		common.AddToCartEventType,
+		common.PurchaseEventType,
 	}
 
 	for _, eventType := range validTypes {
 		t.Run(string(eventType), func(t *testing.T) {
-			event := Event{EventType: eventType}
+			event := common.Event{EventType: eventType}
 
 			assert.NoError(t, validateEvent(&event))
 		})
 	}
 
 	t.Run("invalid type", func(t *testing.T) {
-		event := Event{EventType: EventType("invalid")}
+		event := common.Event{EventType: common.EventType("invalid")}
 
 		err := validateEvent(&event)
 
@@ -39,13 +42,13 @@ func TestValidateEvent(t *testing.T) {
 func TestHandlerHealth(t *testing.T) {
 	t.Run("returns 200 when service is healthy", func(t *testing.T) {
 		handler := &Handler{
-			logger:  testLogger(),
-			service: &mockService{},
+			logger:  utils.GetTestLogger(),
+			service: &service.MockService{},
 		}
 		req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
 		recorder := httptest.NewRecorder()
 
-		handler.health(recorder, req)
+		handler.Health(recorder, req)
 
 		var response string
 		err := json.NewDecoder(recorder.Body).Decode(&response)
@@ -57,15 +60,15 @@ func TestHandlerHealth(t *testing.T) {
 
 	t.Run("returns 500 when service is unhealthy", func(t *testing.T) {
 		handler := &Handler{
-			logger: testLogger(),
-			service: &mockService{
-				healthErr: errors.New("db not reachable"),
+			logger: utils.GetTestLogger(),
+			service: &service.MockService{
+				HealthErr: errors.New("db not reachable"),
 			},
 		}
 		req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
 		recorder := httptest.NewRecorder()
 
-		handler.health(recorder, req)
+		handler.Health(recorder, req)
 
 		var response string
 		err := json.NewDecoder(recorder.Body).Decode(&response)
@@ -79,26 +82,26 @@ func TestHandlerHealth(t *testing.T) {
 func TestHandlerAddEvent(t *testing.T) {
 	t.Run("invalid_json_payload", func(t *testing.T) {
 		handler := &Handler{
-			logger:  testLogger(),
-			service: &mockService{},
+			logger:  utils.GetTestLogger(),
+			service: &service.MockService{},
 		}
 		req := httptest.NewRequest(http.MethodPost, "/v1/events", bytes.NewBufferString("{"))
 		recorder := httptest.NewRecorder()
 
-		handler.addEvent(recorder, req)
+		handler.AddEvent(recorder, req)
 
 		assert.Equal(t, recorder.Code, http.StatusBadRequest)
 	})
 
 	t.Run("invalid_event_type", func(t *testing.T) {
-		resetMetrics()
+		utils.ResetMetrics()
 
-		service := &mockService{}
+		service := &service.MockService{}
 		handler := &Handler{
-			logger:  testLogger(),
+			logger:  utils.GetTestLogger(),
 			service: service,
 		}
-		event := newTestEvent(EventType("invalid"))
+		event := utils.NewTestEvent(common.EventType("invalid"))
 		payload, err := json.Marshal(event)
 
 		assert.NoError(t, err)
@@ -106,23 +109,23 @@ func TestHandlerAddEvent(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/events", bytes.NewReader(payload))
 		recorder := httptest.NewRecorder()
 
-		handler.addEvent(recorder, req)
+		handler.AddEvent(recorder, req)
 
 		assert.Equal(t, recorder.Code, http.StatusBadRequest)
-		assert.Equal(t, service.addEventCalls, 0)
+		assert.Equal(t, service.AddEventCalls, 0)
 	})
 
 	t.Run("service_fails", func(t *testing.T) {
-		resetMetrics()
+		utils.ResetMetrics()
 
-		service := &mockService{
-			addEventErr: errors.New("insert failed"),
+		service := &service.MockService{
+			AddEventErr: errors.New("insert failed"),
 		}
 		handler := &Handler{
-			logger:  testLogger(),
+			logger:  utils.GetTestLogger(),
 			service: service,
 		}
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		payload, err := json.Marshal(event)
 
 		assert.NoError(t, err)
@@ -130,21 +133,21 @@ func TestHandlerAddEvent(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/events", bytes.NewReader(payload))
 		recorder := httptest.NewRecorder()
 
-		handler.addEvent(recorder, req)
+		handler.AddEvent(recorder, req)
 
 		assert.Equal(t, recorder.Code, http.StatusInternalServerError)
-		assert.Equal(t, service.addEventCalls, 1)
+		assert.Equal(t, service.AddEventCalls, 1)
 	})
 
 	t.Run("success", func(t *testing.T) {
-		resetMetrics()
+		utils.ResetMetrics()
 
-		service := &mockService{}
+		service := &service.MockService{}
 		handler := &Handler{
-			logger:  testLogger(),
+			logger:  utils.GetTestLogger(),
 			service: service,
 		}
-		event := newTestEvent(pageViewEventType)
+		event := utils.NewTestEvent(common.PageViewEventType)
 		payload, err := json.Marshal(event)
 
 		assert.NoError(t, err)
@@ -152,25 +155,25 @@ func TestHandlerAddEvent(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/events", bytes.NewReader(payload))
 		recorder := httptest.NewRecorder()
 
-		handler.addEvent(recorder, req)
+		handler.AddEvent(recorder, req)
 
 		assert.Equal(t, recorder.Code, http.StatusOK)
-		assert.Equal(t, service.addEventCalls, 1)
+		assert.Equal(t, service.AddEventCalls, 1)
 	})
 }
 
 func TestHandlerAddEventBatch(t *testing.T) {
 	t.Run("batch_size_exceeds_limit", func(t *testing.T) {
 		handler := &Handler{
-			logger:            testLogger(),
-			service:           &mockService{},
+			logger:            utils.GetTestLogger(),
+			service:           &service.MockService{},
 			maxEventBatchSize: 1,
 		}
 
-		batch := EventsBatch{
-			Events: []Event{
-				newTestEvent(pageViewEventType),
-				newTestEvent(pageViewEventType),
+		batch := common.EventsBatch{
+			Events: []common.Event{
+				utils.NewTestEvent(common.PageViewEventType),
+				utils.NewTestEvent(common.PageViewEventType),
 			},
 		}
 		payload, err := json.Marshal(batch)
@@ -178,7 +181,7 @@ func TestHandlerAddEventBatch(t *testing.T) {
 
 		req := httptest.NewRequest(http.MethodPost, "/v1/events/batch", bytes.NewReader(payload))
 		recorder := httptest.NewRecorder()
-		handler.addEventBatch(recorder, req)
+		handler.AddEventBatch(recorder, req)
 
 		var response string
 		err = json.NewDecoder(recorder.Body).Decode(&response)
@@ -189,15 +192,15 @@ func TestHandlerAddEventBatch(t *testing.T) {
 	})
 
 	t.Run("success", func(t *testing.T) {
-		resetMetrics()
+		utils.ResetMetrics()
 
-		successEvent := newTestEvent(pageViewEventType)
-		invalidEvent := newTestEvent(EventType("invalid"))
-		errorEvent := newTestEvent(purchaseEventType)
+		successEvent := utils.NewTestEvent(common.PageViewEventType)
+		invalidEvent := utils.NewTestEvent(common.EventType("invalid"))
+		errorEvent := utils.NewTestEvent(common.PurchaseEventType)
 
 		calls := 0
-		service := &mockService{
-			addEventFn: func(_ *Event) error {
+		service := &service.MockService{
+			AddEventFn: func(_ *common.Event) error {
 				calls++
 				if calls == 2 {
 					return errors.New("db insert failed")
@@ -206,13 +209,13 @@ func TestHandlerAddEventBatch(t *testing.T) {
 			},
 		}
 		handler := &Handler{
-			logger:            testLogger(),
+			logger:            utils.GetTestLogger(),
 			service:           service,
 			maxEventBatchSize: 10,
 		}
 
-		batch := EventsBatch{
-			Events: []Event{successEvent, invalidEvent, errorEvent},
+		batch := common.EventsBatch{
+			Events: []common.Event{successEvent, invalidEvent, errorEvent},
 		}
 		payload, err := json.Marshal(batch)
 		assert.NoError(t, err)
@@ -220,7 +223,7 @@ func TestHandlerAddEventBatch(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPost, "/v1/events/batch", bytes.NewReader(payload))
 		recorder := httptest.NewRecorder()
 
-		handler.addEventBatch(recorder, req)
+		handler.AddEventBatch(recorder, req)
 
 		var response []ResponseEvent
 		err = json.NewDecoder(recorder.Body).Decode(&response)
@@ -234,6 +237,6 @@ func TestHandlerAddEventBatch(t *testing.T) {
 		assert.Equal(t, response[1].StatusCode, http.StatusBadRequest)
 		assert.Equal(t, response[2].EventID, errorEvent.EventID)
 		assert.Equal(t, response[2].StatusCode, http.StatusInternalServerError)
-		assert.Equal(t, service.addEventCalls, 2)
+		assert.Equal(t, service.AddEventCalls, 2)
 	})
 }

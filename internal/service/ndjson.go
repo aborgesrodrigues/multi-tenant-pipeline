@@ -1,4 +1,4 @@
-package main
+package service
 
 import (
 	"bufio"
@@ -9,16 +9,18 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/aborgesrodrigues/multi-tenant-pipeline/internal/common"
 )
 
 type NDJSONInterface interface {
-	AddEvent(event *Event)
+	AddEvent(event *common.Event)
 	Close(ctx context.Context) error
 }
 
 type NDJSONTenant struct {
 	tenantID    string
-	buffer      []*Event
+	buffer      []*common.Event
 	file        *os.File
 	writer      *bufio.Writer
 	currentHour string
@@ -27,7 +29,7 @@ type NDJSONTenant struct {
 type NDJSON struct {
 	NDJSONTenant  map[string]*NDJSONTenant
 	bufferSize    int
-	ch            chan *Event
+	ch            chan *common.Event
 	logger        *slog.Logger
 	path          string
 	flushInterval time.Duration
@@ -40,7 +42,7 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 	ndjson := &NDJSON{
 		logger:        logger,
 		path:          "/data/analytical/",
-		ch:            make(chan *Event, 1000),
+		ch:            make(chan *common.Event, 1000),
 		NDJSONTenant:  make(map[string]*NDJSONTenant),
 		bufferSize:    100,
 		flushInterval: 5 * time.Second,
@@ -54,7 +56,7 @@ func NewNDJSON(logger *slog.Logger) *NDJSON {
 	return ndjson
 }
 
-func (nd *NDJSON) AddEvent(event *Event) {
+func (nd *NDJSON) AddEvent(event *common.Event) {
 	nd.ch <- event
 }
 
@@ -82,7 +84,7 @@ func (nd *NDJSON) process() {
 			if !ok {
 				ndjsonTenant = &NDJSONTenant{
 					tenantID: key,
-					buffer:   make([]*Event, 0, nd.bufferSize),
+					buffer:   make([]*common.Event, 0, nd.bufferSize),
 				}
 			}
 

@@ -1,4 +1,4 @@
-package main
+package common
 
 import (
 	"testing"
@@ -13,25 +13,25 @@ func TestGetSchemaVersion(t *testing.T) {
 	}{
 		"defaults to v1 when empty": {
 			event:    Event{},
-			expected: v1SchemaType,
+			expected: V1SchemaType,
 		},
 		"returns explicit schema version v1": {
 			event: Event{
-				SchemaVersion: v1SchemaType,
+				SchemaVersion: V1SchemaType,
 			},
-			expected: v1SchemaType,
+			expected: V1SchemaType,
 		},
 		"returns explicit schema version v2": {
 			event: Event{
-				SchemaVersion: v2SchemaType,
+				SchemaVersion: V2SchemaType,
 			},
-			expected: v2SchemaType,
+			expected: V2SchemaType,
 		},
 	}
 
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tt.expected, tt.event.getSchemaVersion())
+			assert.Equal(t, tt.expected, tt.event.GetSchemaVersion())
 		})
 	}
 }

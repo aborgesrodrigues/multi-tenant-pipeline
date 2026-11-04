@@ -1,4 +1,4 @@
-package main
+package utils
 
 import (
 	"net/http"
@@ -16,14 +16,14 @@ func TestCorrelationMiddleware(t *testing.T) {
 
 		var gotCorrelationID any
 		next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			gotCorrelationID = r.Context().Value(correlationIDKey)
+			gotCorrelationID = r.Context().Value(CorrelationIDKey)
 		})
 
 		req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
 		req.Header.Set("X-Request-ID", requestID)
 		recorder := httptest.NewRecorder()
 
-		correlationMiddleware(next).ServeHTTP(recorder, req)
+		CorrelationMiddleware(next).ServeHTTP(recorder, req)
 
 		assert.Equal(t, gotCorrelationID, requestID)
 	})
@@ -31,13 +31,13 @@ func TestCorrelationMiddleware(t *testing.T) {
 	t.Run("generates request ID when missing", func(t *testing.T) {
 		var gotCorrelationID any
 		next := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-			gotCorrelationID = r.Context().Value(correlationIDKey)
+			gotCorrelationID = r.Context().Value(CorrelationIDKey)
 		})
 
 		req := httptest.NewRequest(http.MethodGet, "/v1/health", nil)
 		recorder := httptest.NewRecorder()
 
-		correlationMiddleware(next).ServeHTTP(recorder, req)
+		CorrelationMiddleware(next).ServeHTTP(recorder, req)
 
 		correlationID, ok := gotCorrelationID.(string)
 		_, err := uuid.Parse(correlationID)
@@ -48,7 +48,7 @@ func TestCorrelationMiddleware(t *testing.T) {
 }
 
 func TestDurationMetricMiddleware(t *testing.T) {
-	resetMetrics()
+	ResetMetrics()
 
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -57,7 +57,7 @@ func TestDurationMetricMiddleware(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/v1/events", nil)
 	recorder := httptest.NewRecorder()
 
-	durationMetricMiddleware(next).ServeHTTP(recorder, req)
+	DurationMetricMiddleware(next).ServeHTTP(recorder, req)
 
 	assert.Equal(t, 1, testutil.CollectAndCount(IngestRequestDuration))
 }
@@ -71,7 +71,7 @@ func TestRateLimitMiddleware(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	})
 
-	handler := rateLimitMiddleware(limiter, next)
+	handler := RateLimitMiddleware(limiter, next)
 
 	t.Run("success", func(t *testing.T) {
 		req1 := httptest.NewRequest(http.MethodPost, "/v1/events", nil)
