@@ -16,7 +16,7 @@ var ErrDuplicatedEvent = errors.New("error inserting duplicated event")
 
 type DB struct {
 	logger *slog.Logger
-	DB     *sql.DB
+	db     *sql.DB
 }
 
 type DBInterface interface {
@@ -42,12 +42,12 @@ func NewDB(logger *slog.Logger) (*DB, error) {
 
 	return &DB{
 		logger: logger,
-		DB:     db,
+		db:     db,
 	}, nil
 }
 
 func (d *DB) Health(ctx context.Context) error {
-	if err := d.DB.PingContext(ctx); err != nil {
+	if err := d.db.PingContext(ctx); err != nil {
 		return fmt.Errorf("database ping failed: %w", err)
 	}
 
@@ -55,7 +55,7 @@ func (d *DB) Health(ctx context.Context) error {
 }
 
 func (d *DB) AddEvent(ctx context.Context, event *common.Event) error {
-	_, err := d.DB.ExecContext(
+	_, err := d.db.ExecContext(
 		ctx,
 		`	
 			INSERT INTO public.event(event_id, tenant_id, user_id, session_id, event_type, properties, ocurred_at, schema_version, device_id, correlation_id)
@@ -83,5 +83,9 @@ func (d *DB) Close(ctx context.Context) error {
 	d.logger.Info("Closing database")
 
 	// shutdown cancelled/timed out externally
-	return d.DB.Close()
+	return d.db.Close()
+}
+
+func (d *DB) GetDB() *sql.DB {
+	return d.db
 }

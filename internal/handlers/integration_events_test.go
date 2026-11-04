@@ -55,7 +55,7 @@ func setupPostgresIntegrationDB(t *testing.T) *dao.DB {
 		t.Fatalf("error creating DB: %v", err)
 	}
 	t.Cleanup(func() {
-		_ = db.DB.Close()
+		_ = db.GetDB().Close()
 	})
 
 	if !assert.Eventually(t, func() bool {
@@ -79,7 +79,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 	assert.NoError(t, err)
 
 	for range 10 {
-		_, err = db.DB.ExecContext(ctx, string(sqlFile))
+		_, err = db.GetDB().ExecContext(ctx, string(sqlFile))
 		if err == nil {
 			break
 		}
@@ -133,7 +133,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 			storedCorrelationID string
 		)
 
-		err = db.DB.QueryRowContext(
+		err = db.GetDB().QueryRowContext(
 			ctx,
 			`
 			SELECT
@@ -200,7 +200,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 		assert.Equal(t, http.StatusOK, secondRecorder.Code)
 
 		var count int
-		err = db.DB.QueryRowContext(
+		err = db.GetDB().QueryRowContext(
 			ctx,
 			`SELECT COUNT(*) FROM public.event WHERE event_id = $1`,
 			event.EventID,
