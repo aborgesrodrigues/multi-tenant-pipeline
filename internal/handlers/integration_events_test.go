@@ -75,7 +75,7 @@ func TestIntegrationAddEventEndpoint(t *testing.T) {
 	ctx := context.Background()
 	db := setupPostgresIntegrationDB(t)
 
-	sqlFile, err := os.ReadFile("initial.sql")
+	sqlFile, err := os.ReadFile("../../dev/initial.sql")
 	assert.NoError(t, err)
 
 	for range 10 {
